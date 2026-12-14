@@ -1262,7 +1262,8 @@ void DroneEditor::build()
     info->onSkinChosen = [this] (int index)
     {
         setSkinSetting (proc.synth, index);
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<DroneEditor> (this)] { if (safe) { safe->build(); safe->resized(); } });
+        juce::Component::SafePointer<DroneEditor> safe (this);
+        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) { safe->build(); safe->resized(); } });
     };
 
     browser = std::make_unique<PresetBrowser> (proc, pal);

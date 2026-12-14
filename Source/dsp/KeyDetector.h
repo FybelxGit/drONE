@@ -11,6 +11,8 @@
 #include <cmath>
 #include <vector>
 
+static constexpr double kPi = 3.14159265358979323846;   // pi (M_PI is not standard C++)
+
 namespace nw
 {
 class KeyDetector
@@ -152,7 +154,7 @@ private:
             const double midi440 = 69.0 + 12.0 * std::log2 (f / 440.0);
             const double dev = midi440 - std::round (midi440);
             // (harmonics 3, 5, 7 are not on the equal-tempered grid, so only fundamentals vote for the tuning)
-            if (! pk.harmonic) { tunC += w * std::cos (2.0 * M_PI * dev); tunS += w * std::sin (2.0 * M_PI * dev); }
+            if (! pk.harmonic) { tunC += w * std::cos (2.0 * kPi * dev); tunS += w * std::sin (2.0 * kPi * dev); }
             // pitch class relative to the tuning found so far
             const double midi = 69.0 + 12.0 * std::log2 (f / refNow);
             const int pc = (((int) std::lround (midi)) % 12 + 12) % 12;
@@ -169,7 +171,7 @@ private:
     double currentRef() const
     {
         if (std::abs (tunC) + std::abs (tunS) < 1e-9) return 440.0;
-        const double cents = std::atan2 (tunS, tunC) / (2.0 * M_PI) * 100.0;
+        const double cents = std::atan2 (tunS, tunC) / (2.0 * kPi) * 100.0;
         return 440.0 * std::pow (2.0, cents / 1200.0);
     }
 
