@@ -1,0 +1,46 @@
+#pragma once
+// drONE Lite / drONE FX Lite: one big knob. Turning it moves the whole engine from the raw sound
+// to a drone atmosphere; the logo above it dissolves into dust along with it.
+#include "ProcessorBase.h"
+#include "DroneLookAndFeel.h"
+#include "DustLogo.h"
+
+namespace drone
+{
+class LiteEditor : public juce::AudioProcessorEditor, private juce::Timer, private juce::ChangeListener
+{
+public:
+    explicit LiteEditor (ProcessorBase&);
+    ~LiteEditor() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    static constexpr int W = 520, H = 400;
+
+private:
+    struct Content : juce::Component
+    {
+        explicit Content (LiteEditor& e) : ed (e) { setOpaque (true); }
+        void paint (juce::Graphics&) override;
+        void mouseUp (const juce::MouseEvent& e) override { if (ed.nameBox.contains (e.getPosition())) ed.showMenu(); }
+        LiteEditor& ed;
+    };
+    void timerCallback() override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { content.repaint(); }
+    void step (int d);
+    void showMenu();
+    juce::TextButton prevB { "<" }, nextB { ">" };
+    juce::Rectangle<int> nameBox;
+    void renderBackground (juce::Graphics&, float scale);
+
+    ProcessorBase& proc;
+    std::unique_ptr<DroneLookAndFeel> lnf;
+    int skin;
+    Content content { *this };
+    juce::Slider knob;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;
+    std::unique_ptr<DustLogo> logo;
+    juce::Image bg;
+    double t0 = juce::Time::getMillisecondCounterHiRes();
+    juce::TooltipWindow tips { this, 500 };
+};
+} // namespace drone

@@ -1,0 +1,112 @@
+# drONE + drONE FX
+
+![drONE](docs/logo/drONE_logo_dust.svg)
+
+Zwei Plugins aus einem Projekt (JUCE 8, C++17):
+
+| Plugin | Typ | Einsatz |
+|---|---|---|
+| **drONE** | Instrument (VST3i / AU / Standalone) | Auf eine Instrumentenspur legen und in der Piano Roll oder per MIDI-Keyboard spielen. 105 Factory-Presets in 13 Kategorien: Pad, Drone, Texture, Keys, Bass, Atmos, Lead, Pluck, Arp, Cinematic, Lo-Fi, Vocal, Experimental |
+| **drONE FX** | Effekt (VST3 / AU) | Als Insert im Mixer auf jede Spur, jeden Bus oder Return. 69 Factory-Presets in 11 Kategorien: Cloud, Space, Freeze, Character, Spectral, Tape, Echo, Vocal, Guitar, Drums, Cinematic |
+
+![drONE](docs/shots/01_drONE_day.png)
+![drONE FX](docs/shots/03_drONE_FX_day.png)
+![Skins](docs/shots/Skins_drONE.png)
+
+**Lite-Versionen:** `drONE Lite` (Instrument) und `drONE FX Lite` (Effekt) haben nur einen Regler, **drONE**: RAW → Drone-Atmosphäre. Das Logo zerfällt dabei von links nach rechts zu Staub. Über dem Regler wählt man einen von 16 Drone-Charakteren (auch als Programme im Host).
+
+![drONE Lite](docs/shots/lite_synth_85.png)
+
+**Windows:** `drONE-1.1.0-Windows-Setup.exe` ausführen, durchklicken, fertig. Die vier VST3 landen in `C:\Program Files\Common Files\VST3`, optional Standalone-Apps, Handbuch und Startmenü. Deinstallation über „Apps & Features“. Den Installer baut `installer/windows/build_on_linux.sh` (MinGW + NSIS) oder die GitHub-Action.
+
+Ausführliches Handbuch: [`docs/drONE Handbuch.pdf`](docs/drONE%20Handbuch.pdf)
+
+## Neu in 1.1
+
+- **Modulation**: 4 LFOs (6 Formen, Tempo-Sync), Random/Drift, 16 Matrix-Plätze. Quellen-Buchse per Drag & Drop auf jeden Regler ziehen; der Regler zeigt einen bernsteinfarbenen Modulationsring.
+- **4 Makros** (Bloom, Motion, Dark, Texture), ab Werk vorbelegt, frei umlegbar.
+- **Preset-Browser** mit Suche, Kategorien, automatischen Tags, Favoriten und Zufallspreset.
+- **Sample-Import**: Audiodatei aufs Fenster ziehen. Instrument: Sample-Oszillator; FX: Capture-Speicher.
+- **MIDI Learn** per Rechtsklick auf jeden Regler.
+- **Klang**: Raumtypen Hall/Plate/Room/Cathedral mit Ducking, Tape-Echo (sync), Tape/Lo-Fi (Wow, Flutter, Sättigung, Hiss, Crackle, Age) mit VU-Meter, Spectral Freeze, Arpeggiator + Akkord-Modus, Mono/Legato mit Glide, Sidechain-Eingang in drONE FX.
+- **Bedienung**: Undo/Redo, A/B-Vergleich, Würfel mit Sperren, Info-Leiste mit Erklärungen.
+- **Key Detector** (Seite KEY): erkennt Grundton, Tonleiter und Stimmung (A4 in Hz, Cent zu 440 Hz) der gespielten Melodie und schickt sie per Knopfdruck an die Pitchmap (neuer Regler A4 REF). drONE FX analysiert das Eingangssignal, das Instrument die gespielten Noten.
+- **Module einklappen**: jedes Modul (Source, Scope, Texture, Seiten, Klaviatur) hat eine Taste "-"; die übrigen werden größer, ganze Reihen verkleinern das Fenster. Wird mit dem Projekt gespeichert.
+- **Skins**: Classic, Night, Ivory, Navy, Moss, Oxblood, Arctic (pro Plugin gespeichert). drONE FX hat eine eigene Anordnung (Scope links, breite Prozessor-Platte) und startet im Ivory-Skin.
+- **Release**: Installer für Windows (Inno Setup), macOS (.pkg, optional signiert und notarisiert) und Linux; Qualitätsstufen Eco/HQ/Ultra mit Oversampling, CPU-Anzeige.
+
+## Design
+
+Vintage-Hardware-Emulation: schwarzes Panel mit cremefarbenem Siebdruck und Walnuss-Seitenteilen im Stil klassischer Analog-Synthesizer, in der Mitte ein beiges 2-Kanal-Speicheroszilloskop (DS-01). Echte Patchkabel verbinden die Scope-Eingänge mit den Panel-Buchsen. Es leuchtet nur, was an echter Hardware leuchtet: LEDs, die 7-Segment-Programmanzeige und die Phosphor-Spuren.
+
+Die Materialien unterscheiden sich vor allem darin, wie sie Licht zurückwerfen (`Source/shared/Surface.h`, `Materials.h`): satiniertes schwarzes Pulverlack-Blech mit weichem Reflex, gebürstetes Alu mit horizontalem Glanzband, lackiertes Walnussholz mit Glanzlinie, glänzende Acryl-Tasten mit Lichtband, Schlagschatten der schwarzen Tasten und der Holzleiste, satinierte Knöpfe mit gedrehter Alu-Kappe und langem Schlagschatten, Glas mit Fensterreflex. Gebrauchsspuren sind bewusst sparsam. Die Texturen werden beim ersten Öffnen einmal berechnet (ca. 0,5 s) und danach wiederverwendet.
+
+- **Oszilloskop**: CH1 (gelb) zeigt das Ausgangssignal, CH2 (cyan) das Spectral Gate als FFT. Die Punkte sind Grains mit Nachleuchten. Die gestrichelten XY-Cursor steuern Textur (X) und Raum (Y), einfach in den Schirm klicken und ziehen.
+- **RUN/STOP** = Freeze, **HOLD** = Infinite, **drONE** = Hauptregler.
+
+## Seiten im unteren Bereich
+
+| Seite | Inhalt |
+|---|---|
+| AMP ENV / FILT ENV | Grafischer Hüllkurven-Editor: Punkte ziehen (Attack-Spitze, Decay/Sustain, Sustain-Ende, Release), den Ring auf der Attack-Kurve hoch/runter ziehen = Kurvenform. Daneben dieselben Werte als Drehregler (Attack, Decay, Sustain, Release, Curve, Velocity bzw. Filter-Amount). |
+| FORMANT | Formant Shift, Width (Glättung der Spektralhülle), Vowel-Morph A–E–I–O–U, Vowel-Amount, mit Formant-Anzeige |
+| PITCHMAP | Spektrale Tonhöhen-Quantisierung (Phase-Vocoder): Tune-Amount, Key, 18 Skalen (Dur, Moll, Modi, Pentatonik, Blues, Ganzton, Hirajoshi, In Sen, Double Harmonic …), Keep Formants, Freq Shift (±500 Hz), Warp (inharmonische Spreizung). Notenlampen zeigen die Skala, Klick auf eine Lampe setzt die Tonart. |
+| SPECTRAL | Spectral Gate mit FFT-Größe 512/1024/2048/4096, Threshold, Depth, Tilt, Motion, Tame, Release, Blur, mit Spektrum-Analyzer und Schwellen-Linie |
+
+Die Latenz ist 0,75 × FFT-Größe und wird bei jedem Wechsel an den Host gemeldet.
+
+## Klangkette
+
+`Quelle → Capture/Freeze → Granular + Harmonizer → Formant + Spectral Gate → Shimmer-Raum → HPF/LPF → Output`
+
+- **drONE**: Fenster 960×798 px mit spielbarer Klaviatur (C2–C7, Anschlagstärke je nach Klickhöhe auf der Taste) und Pitch-/Mod-Wheel. Vom Host gespielte Noten leuchten auf der Klaviatur. 8 Stimmen, 2 morphende Oszillatoren (Sine → Tri → Saw → Square) mit bis zu 7-fachem Unison, Sub, Noise, Analog-Drift, Filter mit Env/LFO, ADSR. Pitchbend ±2 Halbtöne, Mod-Wheel öffnet Filter und Textur, Sustain-Pedal.
+- **drONE FX**: Fenster 960×670 px, dieselbe Texturkette für beliebiges Audio, mit latenzkompensiertem Dry/Wet.
+- **drONE** (großer Regler im Display): Instrument = roher Synth ↔ Grain-Wolke; FX = Dry ↔ Wet.
+- **Display**: In den Glaskreis klicken und ziehen. X = Textur (glatt → körnig), Y = Raum (nah → weit). Bewegt 11 Parameter gleichzeitig.
+- **Presets**: Pfeile `< >` blättern, Klick auf den Namen öffnet das Menü, `SAVE` speichert eigene Presets in `Dokumente/drONE/Presets/`. Die Factory-Presets erscheinen auch in der Programmliste des Hosts.
+
+## Fertige Plugins bauen (ohne lokale Toolchain)
+
+1. Repository auf GitHub anlegen und diesen Ordner hochladen.
+2. Unter **Actions** startet der Workflow *Build drONE plugins* automatisch (oder per *Run workflow*).
+3. Nach ca. 15 min die Artefakte herunterladen: **drONE-Windows-installer** (Setup.exe), **drONE-macOS-installer** (.pkg), **drONE-Linux-installer** (.tar.gz) sowie die rohen Plug-ins (`*-plugins`).
+4. Signieren (optional): Repository-Secrets `WIN_CERT_PFX_BASE64`/`WIN_CERT_PASSWORD` bzw. `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_DEV_ID_APP`, `MACOS_DEV_ID_INSTALLER`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` anlegen. Ohne Secrets entstehen unsignierte bzw. ad-hoc signierte Installer.
+
+## Lokal bauen
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release            # holt JUCE 8.0.4 automatisch
+cmake --build build --config Release --target drONE_VST3 drONE_FX_VST3
+```
+Windows: Visual Studio 2022 mit „Desktop development with C++“. macOS: Xcode (Universal: `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`).
+
+## Installation
+
+| System | Ordner |
+|---|---|
+| Windows | `C:\Program Files\Common Files\VST3\` |
+| macOS VST3 | `~/Library/Audio/Plug-Ins/VST3/` |
+| macOS AU | `~/Library/Audio/Plug-Ins/Components/` |
+
+- **FL Studio**: *Options → Manage plugins → Find installed plugins*, dann drONE als Instrument im Channel Rack, drONE FX im Mixer-Slot.
+- **Ableton Live**: *Einstellungen → Plug-Ins → VST3 benutzen*, *Neu scannen*. drONE auf eine MIDI-Spur, drONE FX auf eine Audio-Spur oder einen Return.
+- macOS bei unsignierten Builds einmalig: `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/drONE*.vst3`
+
+## Tests
+
+- `drone_preset_tool`: rendert alle Presets offline, prüft auf NaN/Inf und misst die Lautheit (Synth-Presets ≈ -16 dBFS).
+- `tools/key_test.cpp`: Key Detector mit synthetischen Melodien (C-Dur 440, a-Moll 432, D-Dorisch 443, G-Mixolydisch 438, e-Moll).
+- `tools/feature_test.cpp`, `tools/spectral_test.cpp`: DSP-Tests (Tape, Echo, Raumtypen, Ducking, Freeze, Glide, Sample-Osc, Arp, LFO, Pitchmap).
+- `drone_snapshot`: rendert alle Screenshots für das Handbuch; `tools/make_manual.py` baut daraus das PDF.
+- `drone_host_test` (`-DDRONE_BUILD_HOST_TEST=ON`): lädt die fertigen VST3s wie eine DAW. Prüft alle Programme, Sample-Raten von 44,1 bis 96 kHz, Blockgrößen von 64 bis 4096 (auch krumme), zufällige Automation, State Save/Load und den Editor.
+
+## Projektstruktur
+
+```
+Source/dsp/       DSP-Kern ohne JUCE (Synth, Granular, STFT-Gate/Formant, FDN-Shimmer, Filter)
+Source/shared/    Parameter-Tabelle, Factory-Presets, Preset-Manager, Prozessor, UI
+Source/synth/     Einstiegspunkt drONE
+Source/fx/        Einstiegspunkt drONE FX
+tools/            preset_tool, host_test, snapshot
+.github/workflows Build für Windows, macOS und Linux
+```

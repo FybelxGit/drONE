@@ -1,0 +1,153 @@
+name: Build drONE plugins
+
+on:
+  push:
+    tags: ["v*"]
+    branches: ["**"]
+  workflow_dispatch:
+
+# Signing is optional. Add these repository secrets to get signed installers:
+#   Windows: WIN_CERT_PFX_BASE64, WIN_CERT_PASSWORD
+#   macOS:   MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD (Developer ID Application + Installer in one .p12),
+#            MACOS_DEV_ID_APP, MACOS_DEV_ID_INSTALLER, APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD
+# Without them the build still produces working (unsigned / ad-hoc signed) installers.
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-14
+            name: macOS
+          - os: ubuntu-24.04
+            name: Linux
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    env:
+      HAS_MAC_CERT: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
+      HAS_WIN_CERT: ${{ secrets.WIN_CERT_PFX_BASE64 != '' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libgl1-mesa-dev
+
+      - name: Configure
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          else
+            cmake -B build -DCMAKE_BUILD_TYPE=Release
+          fi
+
+      - name: Build plugins
+        shell: bash
+        run: |
+          TARGETS="drONE_VST3 drONE_FX_VST3 drONE_Standalone drONE_FX_Standalone drONE_Lite_VST3 drONE_FX_Lite_VST3 drONE_Lite_Standalone drONE_FX_Lite_Standalone drone_preset_tool"
+          if [ "$RUNNER_OS" == "macOS" ]; then TARGETS="$TARGETS drONE_AU drONE_FX_AU drONE_Lite_AU drONE_FX_Lite_AU"; fi
+          for t in $TARGETS; do cmake --build build --config Release --target $t --parallel 4; done
+
+      - name: Test presets (DSP, no NaN, loudness)
+        shell: bash
+        run: |
+          TOOL=$(find build -type f \( -name drone_preset_tool -o -name drone_preset_tool.exe \) | head -n 1)
+          "$TOOL"
+
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p dist/VST3 dist/Standalone
+          cp -R "build/drONE_artefacts/Release/VST3/drONE.vst3" dist/VST3/
+          cp -R "build/drONE_FX_artefacts/Release/VST3/drONE FX.vst3" dist/VST3/
+          cp -R "build/drONE_Lite_artefacts/Release/VST3/drONE Lite.vst3" dist/VST3/
+          cp -R "build/drONE_FX_Lite_artefacts/Release/VST3/drONE FX Lite.vst3" dist/VST3/
+          cp -R build/drONE_artefacts/Release/Standalone/* dist/Standalone/ || true
+          cp -R build/drONE_Lite_artefacts/Release/Standalone/* dist/Standalone/ || true
+          cp -R build/drONE_FX_Lite_artefacts/Release/Standalone/* dist/Standalone/ || true
+          cp -R build/drONE_FX_artefacts/Release/Standalone/* dist/Standalone/ || true
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            mkdir -p dist/AU
+            cp -R "build/drONE_artefacts/Release/AU/drONE.component" dist/AU/
+            cp -R "build/drONE_FX_artefacts/Release/AU/drONE FX.component" dist/AU/
+            cp -R "build/drONE_Lite_artefacts/Release/AU/drONE Lite.component" dist/AU/
+            cp -R "build/drONE_FX_Lite_artefacts/Release/AU/drONE FX Lite.component" dist/AU/
+          fi
+          cp README.md dist/
+          cp "docs/drONE Handbuch.pdf" dist/ || true
+
+      - name: Import macOS certificates
+        if: runner.os == 'macOS' && env.HAS_MAC_CERT == 'true'
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          echo "$MACOS_CERT_P12_BASE64" | base64 --decode > cert.p12
+          security create-keychain -p ci build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p ci build.keychain
+          security import cert.p12 -k build.keychain -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci build.keychain
+          rm cert.p12
+
+      - name: macOS installer (.pkg)
+        if: runner.os == 'macOS'
+        env:
+          DEV_ID_APP: ${{ secrets.MACOS_DEV_ID_APP }}
+          DEV_ID_INSTALLER: ${{ secrets.MACOS_DEV_ID_INSTALLER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: installer/macos/build_pkg.sh 1.1.0 dist installer-out
+
+      - name: Windows code signing (plug-ins)
+        if: runner.os == 'Windows' && env.HAS_WIN_CERT == 'true'
+        shell: pwsh
+        env:
+          WIN_CERT_PFX_BASE64: ${{ secrets.WIN_CERT_PFX_BASE64 }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String($env:WIN_CERT_PFX_BASE64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          Get-ChildItem dist -Recurse -Include *.vst3,*.exe -File | ForEach-Object {
+            & $signtool sign /f cert.pfx /p $env:WIN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName }
+
+      - name: Windows installer (Inno Setup)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WIN_CERT_PFX_BASE64: ${{ secrets.WIN_CERT_PFX_BASE64 }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.1.0 "/DDist=$PWD\dist" installer\windows\drONE.iss
+          if ($env:WIN_CERT_PFX_BASE64) {
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+            Get-ChildItem installer-out\*.exe | ForEach-Object {
+              & $signtool sign /f cert.pfx /p $env:WIN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName }
+          }
+
+      - name: Linux package
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p installer-out
+          cp installer/linux/install.sh dist/
+          tar -C dist -czf installer-out/drONE-1.1.0-Linux.tar.gz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drONE-${{ matrix.name }}-installer
+          path: installer-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drONE-${{ matrix.name }}-plugins
+          path: dist

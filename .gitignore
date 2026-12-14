@@ -1,0 +1,6 @@
+build/
+dist/
+installer-out/
+.DS_Store
+*.user
+__pycache__/

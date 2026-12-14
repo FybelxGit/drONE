@@ -1,0 +1,4393 @@
+diff -ru -x '*.o' -x 'build*' -x CMakeCache.txt -x CMakeFiles juce/modules/juce_core/native/juce_SystemStats_windows.cpp juce_w/modules/juce_core/native/juce_SystemStats_windows.cpp
+--- juce/modules/juce_core/native/juce_SystemStats_windows.cpp	2026-12-14 09:22:32.595972056 +0100
++++ juce_w/modules/juce_core/native/juce_SystemStats_windows.cpp	2026-12-14 22:33:11.203672556 +0100
+@@ -1,830 +1,830 @@
+-/*
+-  ==============================================================================
+-
+-   This file is part of the JUCE framework.
+-   Copyright (c) Raw Material Software Limited
+-
+-   JUCE is an open source framework subject to commercial or open source
+-   licensing.
+-
+-   By downloading, installing, or using the JUCE framework, or combining the
+-   JUCE framework with any other source code, object code, content or any other
+-   copyrightable work, you agree to the terms of the JUCE End User Licence
+-   Agreement, and all incorporated terms including the JUCE Privacy Policy and
+-   the JUCE Website Terms of Service, as applicable, which will bind you. If you
+-   do not agree to the terms of these agreements, we will not license the JUCE
+-   framework to you, and you must discontinue the installation or download
+-   process and cease use of the JUCE framework.
+-
+-   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
+-   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
+-   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
+-
+-   Or:
+-
+-   You may also use this code under the terms of the AGPLv3:
+-   https://www.gnu.org/licenses/agpl-3.0.en.html
+-
+-   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
+-   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
+-   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
+-
+-  ==============================================================================
+-*/
+-
+-namespace juce
+-{
+-
+-void Logger::outputDebugString (const String& text)
+-{
+-    OutputDebugString ((text + "\n").toWideCharPointer());
+-}
+-
+-//==============================================================================
+-#ifdef JUCE_DLL_BUILD
+- JUCE_API void* juceDLL_malloc (size_t sz)    { return std::malloc (sz); }
+- JUCE_API void  juceDLL_free (void* block)    { std::free (block); }
+-#endif
+-
+-static int findNumberOfPhysicalCores() noexcept
+-{
+-    DWORD bufferSize = 0;
+-    GetLogicalProcessorInformation (nullptr, &bufferSize);
+-
+-    const auto numBuffers = (size_t) (bufferSize / sizeof (SYSTEM_LOGICAL_PROCESSOR_INFORMATION));
+-
+-    if (numBuffers == 0)
+-    {
+-        jassertfalse;
+-        return 0;
+-    };
+-
+-    HeapBlock<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> buffer (numBuffers);
+-
+-    if (! GetLogicalProcessorInformation (buffer, &bufferSize))
+-    {
+-        jassertfalse;
+-        return 0;
+-    }
+-
+-    return (int) std::count_if (buffer.get(), buffer.get() + numBuffers, [] (const auto& info)
+-    {
+-        return info.Relationship == RelationProcessorCore;
+-    });
+-}
+-
+-//==============================================================================
+-#if JUCE_INTEL
+- #if JUCE_MSVC && ! defined (__INTEL_COMPILER)
+-  #pragma intrinsic (__cpuid)
+-  #pragma intrinsic (__rdtsc)
+- #endif
+-
+- #if JUCE_CLANG
+-static void callCPUID (int result[4], uint32 type)
+-{
+-  uint32 la = (uint32) result[0], lb = (uint32) result[1],
+-         lc = (uint32) result[2], ld = (uint32) result[3];
+-
+-  asm ("mov %%ebx, %%esi \n\t"
+-       "cpuid \n\t"
+-       "xchg %%esi, %%ebx"
+-       : "=a" (la), "=S" (lb), "=c" (lc), "=d" (ld) : "a" (type)
+-        #if JUCE_64BIT
+-     , "b" (lb), "c" (lc), "d" (ld)
+-        #endif
+-       );
+-
+-  result[0] = (int) la; result[1] = (int) lb;
+-  result[2] = (int) lc; result[3] = (int) ld;
+-}
+- #else
+-static void callCPUID (int result[4], int infoType)
+-{
+-    __cpuid (result, infoType);
+-}
+- #endif
+-
+-String SystemStats::getCpuVendor()
+-{
+-    int info[4] = { 0 };
+-    callCPUID (info, 0);
+-
+-    char v [12];
+-    memcpy (v, info + 1, 4);
+-    memcpy (v + 4, info + 3, 4);
+-    memcpy (v + 8, info + 2, 4);
+-
+-    return String (v, 12);
+-}
+-
+-String SystemStats::getCpuModel()
+-{
+-    char name[65] = { 0 };
+-    int info[4] = { 0 };
+-
+-    callCPUID (info, 0x80000000);
+-
+-    const int numExtIDs = info[0];
+-
+-    if ((unsigned) numExtIDs < 0x80000004)  // if brand string is unsupported
+-        return {};
+-
+-    callCPUID (info, 0x80000002);
+-    memcpy (name, info, sizeof (info));
+-
+-    callCPUID (info, 0x80000003);
+-    memcpy (name + 16, info, sizeof (info));
+-
+-    callCPUID (info, 0x80000004);
+-    memcpy (name + 32, info, sizeof (info));
+-
+-    return String (name).trim();
+-}
+-
+-void CPUInformation::initialise() noexcept
+-{
+-    int info[4] = { 0 };
+-    callCPUID (info, 1);
+-
+-    // NB: IsProcessorFeaturePresent doesn't work on XP
+-    hasMMX   = (info[3] & (1 << 23)) != 0;
+-    hasSSE   = (info[3] & (1 << 25)) != 0;
+-    hasSSE2  = (info[3] & (1 << 26)) != 0;
+-    hasSSE3  = (info[2] & (1 <<  0)) != 0;
+-    hasAVX   = (info[2] & (1 << 28)) != 0;
+-    hasFMA3  = (info[2] & (1 << 12)) != 0;
+-    hasSSSE3 = (info[2] & (1 <<  9)) != 0;
+-    hasSSE41 = (info[2] & (1 << 19)) != 0;
+-    hasSSE42 = (info[2] & (1 << 20)) != 0;
+-
+-    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wshift-sign-overflow")
+-    has3DNow = (info[1] & (1 << 31)) != 0;
+-    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+-
+-    callCPUID (info, 0x80000001);
+-    hasFMA4  = (info[2] & (1 << 16)) != 0;
+-
+-    callCPUID (info, 7);
+-
+-    hasAVX2            = ((unsigned int) info[1] & (1 << 5))   != 0;
+-    hasAVX512F         = ((unsigned int) info[1] & (1u << 16)) != 0;
+-    hasAVX512DQ        = ((unsigned int) info[1] & (1u << 17)) != 0;
+-    hasAVX512IFMA      = ((unsigned int) info[1] & (1u << 21)) != 0;
+-    hasAVX512PF        = ((unsigned int) info[1] & (1u << 26)) != 0;
+-    hasAVX512ER        = ((unsigned int) info[1] & (1u << 27)) != 0;
+-    hasAVX512CD        = ((unsigned int) info[1] & (1u << 28)) != 0;
+-    hasAVX512BW        = ((unsigned int) info[1] & (1u << 30)) != 0;
+-    hasAVX512VL        = ((unsigned int) info[1] & (1u << 31)) != 0;
+-    hasAVX512VBMI      = ((unsigned int) info[2] & (1u <<  1)) != 0;
+-    hasAVX512VPOPCNTDQ = ((unsigned int) info[2] & (1u << 14)) != 0;
+-
+-    SYSTEM_INFO systemInfo;
+-    GetNativeSystemInfo (&systemInfo);
+-    numLogicalCPUs  = (int) systemInfo.dwNumberOfProcessors;
+-    numPhysicalCPUs = findNumberOfPhysicalCores();
+-
+-    if (numPhysicalCPUs <= 0)
+-        numPhysicalCPUs = numLogicalCPUs;
+-}
+-#elif JUCE_ARM
+-String SystemStats::getCpuVendor()
+-{
+-    static const auto cpuVendor = []
+-    {
+-        static constexpr auto* path = "HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\VendorIdentifier";
+-        auto vendor = RegistryKeyWrapper::getValue (path, {}, 0).trim();
+-
+-        return vendor.isEmpty() ? String ("Unknown Vendor") : vendor;
+-    }();
+-
+-    return cpuVendor;
+-}
+-
+-String SystemStats::getCpuModel()
+-{
+-    static const auto cpuModel = []
+-    {
+-        static constexpr auto* path = "HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\ProcessorNameString";
+-        auto model = RegistryKeyWrapper::getValue (path, {}, 0).trim();
+-
+-        return model.isEmpty() ? String ("Unknown Model") : model;
+-    }();
+-
+-    return cpuModel;
+-}
+-
+-void CPUInformation::initialise() noexcept
+-{
+-    // Windows for arm requires at least armv7 which has neon support
+-    hasNeon = true;
+-
+-    SYSTEM_INFO systemInfo;
+-    GetNativeSystemInfo (&systemInfo);
+-    numLogicalCPUs  = (int) systemInfo.dwNumberOfProcessors;
+-    numPhysicalCPUs = findNumberOfPhysicalCores();
+-
+-    if (numPhysicalCPUs <= 0)
+-        numPhysicalCPUs = numLogicalCPUs;
+-}
+-#else
+- #error Unknown CPU architecture type
+-#endif
+-
+-#if JUCE_MSVC && JUCE_CHECK_MEMORY_LEAKS
+-struct DebugFlagsInitialiser
+-{
+-    DebugFlagsInitialiser()
+-    {
+-        _CrtSetDbgFlag (_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
+-    }
+-};
+-
+-static DebugFlagsInitialiser debugFlagsInitialiser;
+-#endif
+-
+-//==============================================================================
+-RTL_OSVERSIONINFOW getWindowsVersionInfo();
+-RTL_OSVERSIONINFOW getWindowsVersionInfo()
+-{
+-    RTL_OSVERSIONINFOW versionInfo = {};
+-
+-    if (auto* moduleHandle = ::GetModuleHandleW (L"ntdll.dll"))
+-    {
+-        using RtlGetVersion = LONG (WINAPI*) (PRTL_OSVERSIONINFOW);
+-
+-        if (auto* rtlGetVersion = (RtlGetVersion) ::GetProcAddress (moduleHandle, "RtlGetVersion"))
+-        {
+-            versionInfo.dwOSVersionInfoSize = sizeof (versionInfo);
+-            LONG STATUS_SUCCESS = 0;
+-
+-            if (rtlGetVersion (&versionInfo) != STATUS_SUCCESS)
+-                versionInfo = {};
+-        }
+-    }
+-
+-    return versionInfo;
+-}
+-
+-SystemStats::OperatingSystemType SystemStats::getOperatingSystemType()
+-{
+-    const auto versionInfo = getWindowsVersionInfo();
+-    const auto major = versionInfo.dwMajorVersion;
+-    const auto minor = versionInfo.dwMinorVersion;
+-    const auto build = versionInfo.dwBuildNumber;
+-
+-    jassert (major <= 10); // need to add support for new version!
+-
+-    if (major == 10 && build >= 22000) return Windows11;
+-    if (major == 10)                   return Windows10;
+-    if (major == 6 && minor == 3)      return Windows8_1;
+-    if (major == 6 && minor == 2)      return Windows8_0;
+-    if (major == 6 && minor == 1)      return Windows7;
+-    if (major == 6 && minor == 0)      return WinVista;
+-    if (major == 5 && minor == 1)      return WinXP;
+-    if (major == 5 && minor == 0)      return Win2000;
+-
+-    jassertfalse;
+-    return Windows;
+-}
+-
+-String SystemStats::getOperatingSystemName()
+-{
+-    const auto type = getOperatingSystemType();
+-
+-    if (type == Windows11)      return "Windows 11";
+-    if (type == Windows10)      return "Windows 10";
+-    if (type == Windows8_1)     return "Windows 8.1";
+-    if (type == Windows8_0)     return "Windows 8.0";
+-    if (type == Windows7)       return "Windows 7";
+-    if (type == WinVista)       return "Windows Vista";
+-    if (type == WinXP)          return "Windows XP";
+-    if (type == Win2000)        return "Windows 2000";
+-
+-    jassertfalse;
+-    return "Unknown OS";
+-}
+-
+-String SystemStats::getDeviceDescription()
+-{
+-   #if WINAPI_FAMILY == WINAPI_FAMILY_DESKTOP_APP
+-    return "Windows (Desktop)";
+-   #elif WINAPI_FAMILY == WINAPI_FAMILY_PC_APP
+-    return "Windows (Store)";
+-   #elif WINAPI_FAMILY == WINAPI_FAMILY_PHONE_APP
+-    return "Windows (Phone)";
+-   #elif WINAPI_FAMILY == WINAPI_FAMILY_SYSTEM
+-    return "Windows (System)";
+-   #elif WINAPI_FAMILY == WINAPI_FAMILY_SERVER
+-    return "Windows (Server)";
+-   #else
+-    return "Windows";
+-   #endif
+-}
+-
+-String SystemStats::getDeviceManufacturer()
+-{
+-    return {};
+-}
+-
+-bool SystemStats::isOperatingSystem64Bit()
+-{
+-   #if JUCE_64BIT
+-    return true;
+-   #else
+-    typedef BOOL (WINAPI* LPFN_ISWOW64PROCESS) (HANDLE, PBOOL);
+-
+-    const auto moduleHandle = GetModuleHandleA ("kernel32");
+-
+-    if (moduleHandle == nullptr)
+-    {
+-        jassertfalse;
+-        return false;
+-    }
+-
+-    LPFN_ISWOW64PROCESS fnIsWow64Process
+-        = (LPFN_ISWOW64PROCESS) GetProcAddress (moduleHandle, "IsWow64Process");
+-
+-    BOOL isWow64 = FALSE;
+-
+-    return fnIsWow64Process != nullptr
+-            && fnIsWow64Process (GetCurrentProcess(), &isWow64)
+-            && isWow64 != FALSE;
+-   #endif
+-}
+-
+-//==============================================================================
+-int SystemStats::getMemorySizeInMegabytes()
+-{
+-    MEMORYSTATUSEX mem;
+-    mem.dwLength = sizeof (mem);
+-    GlobalMemoryStatusEx (&mem);
+-    return (int) (mem.ullTotalPhys / (1024 * 1024)) + 1;
+-}
+-
+-//==============================================================================
+-String SystemStats::getEnvironmentVariable (const String& name, const String& defaultValue)
+-{
+-    auto len = GetEnvironmentVariableW (name.toWideCharPointer(), nullptr, 0);
+-
+-    if (len == 0)
+-        return String (defaultValue);
+-
+-    HeapBlock<WCHAR> buffer (len);
+-    len = GetEnvironmentVariableW (name.toWideCharPointer(), buffer, len);
+-
+-    return String (CharPointer_wchar_t (buffer),
+-                   CharPointer_wchar_t (buffer + len));
+-}
+-
+-//==============================================================================
+-uint32 juce_millisecondsSinceStartup() noexcept
+-{
+-    return (uint32) timeGetTime();
+-}
+-
+-//==============================================================================
+-class HiResCounterHandler
+-{
+-public:
+-    HiResCounterHandler()
+-        : hiResTicksOffset (0)
+-    {
+-        // This macro allows you to override the default timer-period
+-        // used on Windows. By default this is set to 1, because that has
+-        // always been the value used in JUCE apps, and changing it could
+-        // affect the behaviour of existing code, but you may wish to make
+-        // it larger (or set it to 0 to use the system default) to make your
+-        // app less demanding on the CPU.
+-        // For more info, see win32 documentation about the timeBeginPeriod
+-        // function.
+-       #ifndef JUCE_WIN32_TIMER_PERIOD
+-        #define JUCE_WIN32_TIMER_PERIOD 1
+-       #endif
+-
+-       #if JUCE_WIN32_TIMER_PERIOD > 0
+-        [[maybe_unused]] auto res = timeBeginPeriod (JUCE_WIN32_TIMER_PERIOD);
+-        jassert (res == TIMERR_NOERROR);
+-       #endif
+-
+-        LARGE_INTEGER f;
+-        QueryPerformanceFrequency (&f);
+-        hiResTicksPerSecond = f.QuadPart;
+-        hiResTicksScaleFactor = 1000.0 / (double) hiResTicksPerSecond;
+-    }
+-
+-    inline int64 getHighResolutionTicks() noexcept
+-    {
+-        LARGE_INTEGER ticks;
+-        QueryPerformanceCounter (&ticks);
+-        return ticks.QuadPart + hiResTicksOffset;
+-    }
+-
+-    inline double getMillisecondCounterHiRes() noexcept
+-    {
+-        return (double) getHighResolutionTicks() * hiResTicksScaleFactor;
+-    }
+-
+-    int64 hiResTicksPerSecond, hiResTicksOffset;
+-    double hiResTicksScaleFactor;
+-};
+-
+-static HiResCounterHandler hiResCounterHandler;
+-
+-int64  Time::getHighResolutionTicksPerSecond() noexcept  { return hiResCounterHandler.hiResTicksPerSecond; }
+-int64  Time::getHighResolutionTicks() noexcept           { return hiResCounterHandler.getHighResolutionTicks(); }
+-double Time::getMillisecondCounterHiRes() noexcept       { return hiResCounterHandler.getMillisecondCounterHiRes(); }
+-
+-//==============================================================================
+-static int64 juce_getClockCycleCounter() noexcept
+-{
+- #if JUCE_MSVC
+-  #if JUCE_INTEL
+-    // MS intrinsics version...
+-    return (int64) __rdtsc();
+-  #elif JUCE_ARM
+-   #if defined (_M_ARM)
+-    return __rdpmccntr64();
+-   #elif defined (_M_ARM64) || defined (_M_ARM64EC)
+-    return _ReadStatusReg (ARM64_PMCCNTR_EL0);
+-   #else
+-    #error Unknown arm architecture
+-   #endif
+-  #endif
+- #elif JUCE_GCC || JUCE_CLANG
+-  #if JUCE_INTEL
+-    // GNU inline asm version...
+-    unsigned int hi = 0, lo = 0;
+-
+-    __asm__ __volatile__ (
+-        "xor %%eax, %%eax               \n\
+-         xor %%edx, %%edx               \n\
+-         rdtsc                          \n\
+-         movl %%eax, %[lo]              \n\
+-         movl %%edx, %[hi]"
+-         :
+-         : [hi] "m" (hi),
+-           [lo] "m" (lo)
+-         : "cc", "eax", "ebx", "ecx", "edx", "memory");
+-
+-    return (int64) ((((uint64) hi) << 32) | lo);
+-  #elif JUCE_ARM
+-    int64 retval;
+-
+-    __asm__ __volatile__ ("mrs %0, cntvct_el0" : "=r"(retval));
+-    return retval;
+-  #endif
+- #else
+-  #error "unknown compiler?"
+- #endif
+-}
+-
+-int SystemStats::getCpuSpeedInMegahertz()
+-{
+-    auto cycles = juce_getClockCycleCounter();
+-    auto millis = Time::getMillisecondCounter();
+-    int lastResult = 0;
+-
+-    for (;;)
+-    {
+-        int n = 1000000;
+-        while (--n > 0) {}
+-
+-        auto millisElapsed = Time::getMillisecondCounter() - millis;
+-        auto cyclesNow = juce_getClockCycleCounter();
+-
+-        if (millisElapsed > 80)
+-        {
+-            auto newResult = (int) (((cyclesNow - cycles) / millisElapsed) / 1000);
+-
+-            if (millisElapsed > 500 || (lastResult == newResult && newResult > 100))
+-                return newResult;
+-
+-            lastResult = newResult;
+-        }
+-    }
+-}
+-
+-
+-//==============================================================================
+-bool Time::setSystemTimeToThisTime() const
+-{
+-    SYSTEMTIME st;
+-
+-    st.wDayOfWeek = 0;
+-    st.wYear           = (WORD) getYear();
+-    st.wMonth          = (WORD) (getMonth() + 1);
+-    st.wDay            = (WORD) getDayOfMonth();
+-    st.wHour           = (WORD) getHours();
+-    st.wMinute         = (WORD) getMinutes();
+-    st.wSecond         = (WORD) getSeconds();
+-    st.wMilliseconds   = (WORD) (millisSinceEpoch % 1000);
+-
+-    // do this twice because of daylight saving conversion problems - the
+-    // first one sets it up, the second one kicks it in.
+-    // NB: the local variable is here to avoid analysers warning about having
+-    // two identical sub-expressions in the return statement
+-    auto firstCallToSetTimezone = SetLocalTime (&st) != 0;
+-    return firstCallToSetTimezone && SetLocalTime (&st) != 0;
+-}
+-
+-int SystemStats::getPageSize()
+-{
+-    SYSTEM_INFO systemInfo;
+-    GetNativeSystemInfo (&systemInfo);
+-
+-    return (int) systemInfo.dwPageSize;
+-}
+-
+-//==============================================================================
+-String SystemStats::getLogonName()
+-{
+-    TCHAR text [256] = { 0 };
+-    auto len = (DWORD) numElementsInArray (text) - 1;
+-    GetUserName (text, &len);
+-    return String (text, len);
+-}
+-
+-String SystemStats::getFullUserName()
+-{
+-    return getLogonName();
+-}
+-
+-String SystemStats::getComputerName()
+-{
+-    TCHAR text[128] = { 0 };
+-    auto len = (DWORD) numElementsInArray (text) - 1;
+-    GetComputerNameEx (ComputerNamePhysicalDnsHostname, text, &len);
+-    return String (text, len);
+-}
+-
+-static String getLocaleValue (LCID locale, LCTYPE key, const char* defaultValue)
+-{
+-    TCHAR buffer [256] = { 0 };
+-    if (GetLocaleInfo (locale, key, buffer, 255) > 0)
+-        return buffer;
+-
+-    return defaultValue;
+-}
+-
+-String SystemStats::getUserLanguage()     { return getLocaleValue (LOCALE_USER_DEFAULT, LOCALE_SISO639LANGNAME,  "en"); }
+-String SystemStats::getUserRegion()       { return getLocaleValue (LOCALE_USER_DEFAULT, LOCALE_SISO3166CTRYNAME, "US"); }
+-
+-String SystemStats::getDisplayLanguage()
+-{
+-    DynamicLibrary dll ("kernel32.dll");
+-    JUCE_LOAD_WINAPI_FUNCTION (dll,
+-                               GetUserPreferredUILanguages,
+-                               getUserPreferredUILanguages,
+-                               BOOL,
+-                               (DWORD, PULONG, PZZWSTR, PULONG))
+-
+-    constexpr auto defaultResult = "en";
+-
+-    if (getUserPreferredUILanguages == nullptr)
+-        return defaultResult;
+-
+-    ULONG numLanguages = 0;
+-    ULONG numCharsInLanguagesBuffer = 0;
+-
+-    // Retrieving the necessary buffer size for storing the list of languages
+-    if (! getUserPreferredUILanguages (MUI_LANGUAGE_NAME, &numLanguages, nullptr, &numCharsInLanguagesBuffer))
+-        return defaultResult;
+-
+-    std::vector<WCHAR> languagesBuffer (numCharsInLanguagesBuffer);
+-    const auto success = getUserPreferredUILanguages (MUI_LANGUAGE_NAME,
+-                                                      &numLanguages,
+-                                                      languagesBuffer.data(),
+-                                                      &numCharsInLanguagesBuffer);
+-
+-    if (! success || numLanguages == 0)
+-        return defaultResult;
+-
+-    // The buffer contains a zero delimited list of languages, the first being
+-    // the currently displayed language.
+-    return languagesBuffer.data();
+-}
+-
+-static constexpr DWORD generateProviderID (const char* string)
+-{
+-    return (DWORD) string[0] << 0x18
+-         | (DWORD) string[1] << 0x10
+-         | (DWORD) string[2] << 0x08
+-         | (DWORD) string[3] << 0x00;
+-}
+-
+-static std::optional<std::vector<std::byte>> readSMBIOSData()
+-{
+-    const auto sig = generateProviderID ("RSMB");
+-    const auto  id = generateProviderID ("RSDT");
+-
+-    if (const auto bufLen = GetSystemFirmwareTable (sig, id, nullptr, 0); bufLen > 0)
+-    {
+-        std::vector<std::byte> buffer;
+-
+-        buffer.resize (bufLen);
+-
+-        if (GetSystemFirmwareTable (sig, id, buffer.data(), bufLen) == buffer.size())
+-            return std::make_optional (std::move (buffer));
+-    }
+-
+-    return {};
+-}
+-
+-String getLegacyUniqueDeviceID()
+-{
+-    if (const auto dump = readSMBIOSData())
+-    {
+-        uint64_t hash = 0;
+-        const auto start = dump->data();
+-        const auto end   = start + jmin (1024, (int) dump->size());
+-
+-        for (auto dataPtr = start; dataPtr != end; ++dataPtr)
+-            hash = hash * (uint64_t) 101 + (uint8_t) *dataPtr;
+-
+-        return String (hash);
+-    }
+-
+-    return {};
+-}
+-
+-String SystemStats::getUniqueDeviceID()
+-{
+-    if (const auto smbiosBuffer = readSMBIOSData())
+-    {
+-        #pragma pack (push, 1)
+-        struct RawSMBIOSData
+-        {
+-            uint8_t unused[4];
+-            uint32_t length;
+-        };
+-
+-        struct SMBIOSHeader
+-        {
+-            uint8_t  id;
+-            uint8_t  length;
+-            uint16_t handle;
+-        };
+-        #pragma pack (pop)
+-
+-        if (smbiosBuffer->size() < sizeof (RawSMBIOSData))
+-        {
+-            // Malformed buffer; not enough room for RawSMBIOSData instance
+-            jassertfalse;
+-            return {};
+-        }
+-
+-        String uuid;
+-        const auto* asRawSMBIOSData = unalignedPointerCast<const RawSMBIOSData*> (smbiosBuffer->data());
+-
+-        if (smbiosBuffer->size() < sizeof (RawSMBIOSData) + static_cast<size_t> (asRawSMBIOSData->length))
+-        {
+-            // Malformed buffer; declared length is longer than the buffer we were given
+-            jassertfalse;
+-            return {};
+-        }
+-
+-        Span<const std::byte> content (smbiosBuffer->data() + sizeof (RawSMBIOSData), asRawSMBIOSData->length);
+-
+-        while (! content.empty())
+-        {
+-            if (content.size() < sizeof (SMBIOSHeader))
+-            {
+-                // Malformed buffer; not enough room for header
+-                jassertfalse;
+-                break;
+-            }
+-
+-            const auto* header = unalignedPointerCast<const SMBIOSHeader*> (content.data());
+-
+-            if (content.size() < header->length)
+-            {
+-                // Malformed buffer; declared length is longer than the buffer we were given
+-                jassertfalse;
+-                break;
+-            }
+-
+-            std::vector<std::string_view> strings;
+-
+-            // Each table comprises a struct and a varying number of null terminated
+-            // strings. The string section is delimited by a pair of null terminators.
+-            // Some fields in the header are indices into the string table.
+-
+-            const auto endOfStringTable = [&header, &strings, &content]
+-            {
+-                const auto* dataTable = unalignedPointerCast<const char*> (content.data());
+-                size_t stringOffset = header->length;
+-
+-                while (stringOffset < content.size())
+-                {
+-                    const auto* str = dataTable + stringOffset;
+-                    const auto maxLength = content.size() - stringOffset;
+-                    const auto n = strnlen (str, maxLength);
+-
+-                    if (n == 0)
+-                        break;
+-
+-                    strings.emplace_back (str, n);
+-                    stringOffset += std::min (n + 1, maxLength);
+-                }
+-
+-                const auto lengthAfterHeader = jmax ((size_t) header->length + 2, stringOffset + 1);
+-                return jmin (lengthAfterHeader, content.size());
+-            }();
+-
+-            const auto stringFromOffset = [&content, &strings] (size_t byteOffset) -> String
+-            {
+-                if (! isPositiveAndBelow (byteOffset, content.size()))
+-                    return std::string{};
+-
+-                const auto index = std::to_integer<size_t> (content[byteOffset]);
+-
+-                if (index <= 0 || strings.size() < index)
+-                    return std::string{};
+-
+-                const auto view = strings[index - 1];
+-                return std::string { view };
+-            };
+-
+-            enum
+-            {
+-                systemManufacturer      = 0x04,
+-                systemProductName       = 0x05,
+-                systemSerialNumber      = 0x07,
+-                systemUUID              = 0x08, // 16byte UUID. Can be all 0xFF or all 0x00. Might be user changeable.
+-                systemSKU               = 0x19,
+-                systemFamily            = 0x1a,
+-
+-                baseboardManufacturer   = 0x04,
+-                baseboardProduct        = 0x05,
+-                baseboardVersion        = 0x06,
+-                baseboardSerialNumber   = 0x07,
+-                baseboardAssetTag       = 0x08,
+-
+-                processorManufacturer   = 0x07,
+-                processorVersion        = 0x10,
+-                processorAssetTag       = 0x21,
+-                processorPartNumber     = 0x22
+-            };
+-
+-            switch (header->id)
+-            {
+-                case 1: // System
+-                {
+-                    uuid += stringFromOffset (systemManufacturer);
+-                    uuid += "\n";
+-                    uuid += stringFromOffset (systemProductName);
+-                    uuid += "\n";
+-
+-                    char hexBuf[(16 * 2) + 1]{};
+-
+-                    if (systemUUID + 16 < content.size())
+-                    {
+-                        const auto* src = content.data() + systemUUID;
+-
+-                        for (auto i = 0; i != 16; ++i)
+-                            snprintf (hexBuf + 2 * i, 3, "%02hhX", std::to_integer<uint8_t> (src[i]));
+-                    }
+-
+-                    uuid += hexBuf;
+-                    uuid += "\n";
+-                    break;
+-                }
+-
+-                case 2: // Baseboard
+-                    uuid += stringFromOffset (baseboardManufacturer);
+-                    uuid += "\n";
+-                    uuid += stringFromOffset (baseboardProduct);
+-                    uuid += "\n";
+-                    uuid += stringFromOffset (baseboardVersion);
+-                    uuid += "\n";
+-                    uuid += stringFromOffset (baseboardSerialNumber);
+-                    uuid += "\n";
+-                    uuid += stringFromOffset (baseboardAssetTag);
+-                    uuid += "\n";
+-                    break;
+-
+-                case 4: // Processor
+-                    uuid += stringFromOffset (processorManufacturer);
+-                    uuid += "\n";
+-                    uuid += stringFromOffset (processorVersion);
+-                    uuid += "\n";
+-                    uuid += stringFromOffset (processorAssetTag);
+-                    uuid += "\n";
+-                    uuid += stringFromOffset (processorPartNumber);
+-                    uuid += "\n";
+-                    break;
+-            }
+-
+-            content = Span (content.data() + endOfStringTable, content.size() - endOfStringTable);
+-        }
+-
+-        return String (uuid.hashCode64());
+-    }
+-
+-    // Please tell someone at JUCE if this occurs
+-    jassertfalse;
+-    return {};
+-}
+-
+-} // namespace juce
++/*
++  ==============================================================================
++
++   This file is part of the JUCE framework.
++   Copyright (c) Raw Material Software Limited
++
++   JUCE is an open source framework subject to commercial or open source
++   licensing.
++
++   By downloading, installing, or using the JUCE framework, or combining the
++   JUCE framework with any other source code, object code, content or any other
++   copyrightable work, you agree to the terms of the JUCE End User Licence
++   Agreement, and all incorporated terms including the JUCE Privacy Policy and
++   the JUCE Website Terms of Service, as applicable, which will bind you. If you
++   do not agree to the terms of these agreements, we will not license the JUCE
++   framework to you, and you must discontinue the installation or download
++   process and cease use of the JUCE framework.
++
++   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
++   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
++   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
++
++   Or:
++
++   You may also use this code under the terms of the AGPLv3:
++   https://www.gnu.org/licenses/agpl-3.0.en.html
++
++   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
++   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
++   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
++
++  ==============================================================================
++*/
++
++namespace juce
++{
++
++void Logger::outputDebugString (const String& text)
++{
++    OutputDebugString ((text + "\n").toWideCharPointer());
++}
++
++//==============================================================================
++#ifdef JUCE_DLL_BUILD
++ JUCE_API void* juceDLL_malloc (size_t sz)    { return std::malloc (sz); }
++ JUCE_API void  juceDLL_free (void* block)    { std::free (block); }
++#endif
++
++static int findNumberOfPhysicalCores() noexcept
++{
++    DWORD bufferSize = 0;
++    GetLogicalProcessorInformation (nullptr, &bufferSize);
++
++    const auto numBuffers = (size_t) (bufferSize / sizeof (SYSTEM_LOGICAL_PROCESSOR_INFORMATION));
++
++    if (numBuffers == 0)
++    {
++        jassertfalse;
++        return 0;
++    };
++
++    HeapBlock<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> buffer (numBuffers);
++
++    if (! GetLogicalProcessorInformation (buffer, &bufferSize))
++    {
++        jassertfalse;
++        return 0;
++    }
++
++    return (int) std::count_if (buffer.get(), buffer.get() + numBuffers, [] (const auto& info)
++    {
++        return info.Relationship == RelationProcessorCore;
++    });
++}
++
++//==============================================================================
++#if JUCE_INTEL
++ #if JUCE_MSVC && ! defined (__INTEL_COMPILER)
++  #pragma intrinsic (__cpuid)
++  #pragma intrinsic (__rdtsc)
++ #endif
++
++ #if JUCE_CLANG || defined (__MINGW32__)
++static void callCPUID (int result[4], uint32 type)
++{
++  uint32 la = (uint32) result[0], lb = (uint32) result[1],
++         lc = (uint32) result[2], ld = (uint32) result[3];
++
++  asm ("mov %%ebx, %%esi \n\t"
++       "cpuid \n\t"
++       "xchg %%esi, %%ebx"
++       : "=a" (la), "=S" (lb), "=c" (lc), "=d" (ld) : "a" (type)
++        #if JUCE_64BIT
++     , "b" (lb), "c" (lc), "d" (ld)
++        #endif
++       );
++
++  result[0] = (int) la; result[1] = (int) lb;
++  result[2] = (int) lc; result[3] = (int) ld;
++}
++ #else
++static void callCPUID (int result[4], int infoType)
++{
++    __cpuid (result, infoType);
++}
++ #endif
++
++String SystemStats::getCpuVendor()
++{
++    int info[4] = { 0 };
++    callCPUID (info, 0);
++
++    char v [12];
++    memcpy (v, info + 1, 4);
++    memcpy (v + 4, info + 3, 4);
++    memcpy (v + 8, info + 2, 4);
++
++    return String (v, 12);
++}
++
++String SystemStats::getCpuModel()
++{
++    char name[65] = { 0 };
++    int info[4] = { 0 };
++
++    callCPUID (info, 0x80000000);
++
++    const int numExtIDs = info[0];
++
++    if ((unsigned) numExtIDs < 0x80000004)  // if brand string is unsupported
++        return {};
++
++    callCPUID (info, 0x80000002);
++    memcpy (name, info, sizeof (info));
++
++    callCPUID (info, 0x80000003);
++    memcpy (name + 16, info, sizeof (info));
++
++    callCPUID (info, 0x80000004);
++    memcpy (name + 32, info, sizeof (info));
++
++    return String (name).trim();
++}
++
++void CPUInformation::initialise() noexcept
++{
++    int info[4] = { 0 };
++    callCPUID (info, 1);
++
++    // NB: IsProcessorFeaturePresent doesn't work on XP
++    hasMMX   = (info[3] & (1 << 23)) != 0;
++    hasSSE   = (info[3] & (1 << 25)) != 0;
++    hasSSE2  = (info[3] & (1 << 26)) != 0;
++    hasSSE3  = (info[2] & (1 <<  0)) != 0;
++    hasAVX   = (info[2] & (1 << 28)) != 0;
++    hasFMA3  = (info[2] & (1 << 12)) != 0;
++    hasSSSE3 = (info[2] & (1 <<  9)) != 0;
++    hasSSE41 = (info[2] & (1 << 19)) != 0;
++    hasSSE42 = (info[2] & (1 << 20)) != 0;
++
++    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wshift-sign-overflow")
++    has3DNow = (info[1] & (1 << 31)) != 0;
++    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
++
++    callCPUID (info, 0x80000001);
++    hasFMA4  = (info[2] & (1 << 16)) != 0;
++
++    callCPUID (info, 7);
++
++    hasAVX2            = ((unsigned int) info[1] & (1 << 5))   != 0;
++    hasAVX512F         = ((unsigned int) info[1] & (1u << 16)) != 0;
++    hasAVX512DQ        = ((unsigned int) info[1] & (1u << 17)) != 0;
++    hasAVX512IFMA      = ((unsigned int) info[1] & (1u << 21)) != 0;
++    hasAVX512PF        = ((unsigned int) info[1] & (1u << 26)) != 0;
++    hasAVX512ER        = ((unsigned int) info[1] & (1u << 27)) != 0;
++    hasAVX512CD        = ((unsigned int) info[1] & (1u << 28)) != 0;
++    hasAVX512BW        = ((unsigned int) info[1] & (1u << 30)) != 0;
++    hasAVX512VL        = ((unsigned int) info[1] & (1u << 31)) != 0;
++    hasAVX512VBMI      = ((unsigned int) info[2] & (1u <<  1)) != 0;
++    hasAVX512VPOPCNTDQ = ((unsigned int) info[2] & (1u << 14)) != 0;
++
++    SYSTEM_INFO systemInfo;
++    GetNativeSystemInfo (&systemInfo);
++    numLogicalCPUs  = (int) systemInfo.dwNumberOfProcessors;
++    numPhysicalCPUs = findNumberOfPhysicalCores();
++
++    if (numPhysicalCPUs <= 0)
++        numPhysicalCPUs = numLogicalCPUs;
++}
++#elif JUCE_ARM
++String SystemStats::getCpuVendor()
++{
++    static const auto cpuVendor = []
++    {
++        static constexpr auto* path = "HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\VendorIdentifier";
++        auto vendor = RegistryKeyWrapper::getValue (path, {}, 0).trim();
++
++        return vendor.isEmpty() ? String ("Unknown Vendor") : vendor;
++    }();
++
++    return cpuVendor;
++}
++
++String SystemStats::getCpuModel()
++{
++    static const auto cpuModel = []
++    {
++        static constexpr auto* path = "HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\ProcessorNameString";
++        auto model = RegistryKeyWrapper::getValue (path, {}, 0).trim();
++
++        return model.isEmpty() ? String ("Unknown Model") : model;
++    }();
++
++    return cpuModel;
++}
++
++void CPUInformation::initialise() noexcept
++{
++    // Windows for arm requires at least armv7 which has neon support
++    hasNeon = true;
++
++    SYSTEM_INFO systemInfo;
++    GetNativeSystemInfo (&systemInfo);
++    numLogicalCPUs  = (int) systemInfo.dwNumberOfProcessors;
++    numPhysicalCPUs = findNumberOfPhysicalCores();
++
++    if (numPhysicalCPUs <= 0)
++        numPhysicalCPUs = numLogicalCPUs;
++}
++#else
++ #error Unknown CPU architecture type
++#endif
++
++#if JUCE_MSVC && JUCE_CHECK_MEMORY_LEAKS
++struct DebugFlagsInitialiser
++{
++    DebugFlagsInitialiser()
++    {
++        _CrtSetDbgFlag (_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
++    }
++};
++
++static DebugFlagsInitialiser debugFlagsInitialiser;
++#endif
++
++//==============================================================================
++RTL_OSVERSIONINFOW getWindowsVersionInfo();
++RTL_OSVERSIONINFOW getWindowsVersionInfo()
++{
++    RTL_OSVERSIONINFOW versionInfo = {};
++
++    if (auto* moduleHandle = ::GetModuleHandleW (L"ntdll.dll"))
++    {
++        using RtlGetVersion = LONG (WINAPI*) (PRTL_OSVERSIONINFOW);
++
++        if (auto* rtlGetVersion = (RtlGetVersion) ::GetProcAddress (moduleHandle, "RtlGetVersion"))
++        {
++            versionInfo.dwOSVersionInfoSize = sizeof (versionInfo);
++            LONG STATUS_SUCCESS = 0;
++
++            if (rtlGetVersion (&versionInfo) != STATUS_SUCCESS)
++                versionInfo = {};
++        }
++    }
++
++    return versionInfo;
++}
++
++SystemStats::OperatingSystemType SystemStats::getOperatingSystemType()
++{
++    const auto versionInfo = getWindowsVersionInfo();
++    const auto major = versionInfo.dwMajorVersion;
++    const auto minor = versionInfo.dwMinorVersion;
++    const auto build = versionInfo.dwBuildNumber;
++
++    jassert (major <= 10); // need to add support for new version!
++
++    if (major == 10 && build >= 22000) return Windows11;
++    if (major == 10)                   return Windows10;
++    if (major == 6 && minor == 3)      return Windows8_1;
++    if (major == 6 && minor == 2)      return Windows8_0;
++    if (major == 6 && minor == 1)      return Windows7;
++    if (major == 6 && minor == 0)      return WinVista;
++    if (major == 5 && minor == 1)      return WinXP;
++    if (major == 5 && minor == 0)      return Win2000;
++
++    jassertfalse;
++    return Windows;
++}
++
++String SystemStats::getOperatingSystemName()
++{
++    const auto type = getOperatingSystemType();
++
++    if (type == Windows11)      return "Windows 11";
++    if (type == Windows10)      return "Windows 10";
++    if (type == Windows8_1)     return "Windows 8.1";
++    if (type == Windows8_0)     return "Windows 8.0";
++    if (type == Windows7)       return "Windows 7";
++    if (type == WinVista)       return "Windows Vista";
++    if (type == WinXP)          return "Windows XP";
++    if (type == Win2000)        return "Windows 2000";
++
++    jassertfalse;
++    return "Unknown OS";
++}
++
++String SystemStats::getDeviceDescription()
++{
++   #if WINAPI_FAMILY == WINAPI_FAMILY_DESKTOP_APP
++    return "Windows (Desktop)";
++   #elif WINAPI_FAMILY == WINAPI_FAMILY_PC_APP
++    return "Windows (Store)";
++   #elif WINAPI_FAMILY == WINAPI_FAMILY_PHONE_APP
++    return "Windows (Phone)";
++   #elif WINAPI_FAMILY == WINAPI_FAMILY_SYSTEM
++    return "Windows (System)";
++   #elif WINAPI_FAMILY == WINAPI_FAMILY_SERVER
++    return "Windows (Server)";
++   #else
++    return "Windows";
++   #endif
++}
++
++String SystemStats::getDeviceManufacturer()
++{
++    return {};
++}
++
++bool SystemStats::isOperatingSystem64Bit()
++{
++   #if JUCE_64BIT
++    return true;
++   #else
++    typedef BOOL (WINAPI* LPFN_ISWOW64PROCESS) (HANDLE, PBOOL);
++
++    const auto moduleHandle = GetModuleHandleA ("kernel32");
++
++    if (moduleHandle == nullptr)
++    {
++        jassertfalse;
++        return false;
++    }
++
++    LPFN_ISWOW64PROCESS fnIsWow64Process
++        = (LPFN_ISWOW64PROCESS) GetProcAddress (moduleHandle, "IsWow64Process");
++
++    BOOL isWow64 = FALSE;
++
++    return fnIsWow64Process != nullptr
++            && fnIsWow64Process (GetCurrentProcess(), &isWow64)
++            && isWow64 != FALSE;
++   #endif
++}
++
++//==============================================================================
++int SystemStats::getMemorySizeInMegabytes()
++{
++    MEMORYSTATUSEX mem;
++    mem.dwLength = sizeof (mem);
++    GlobalMemoryStatusEx (&mem);
++    return (int) (mem.ullTotalPhys / (1024 * 1024)) + 1;
++}
++
++//==============================================================================
++String SystemStats::getEnvironmentVariable (const String& name, const String& defaultValue)
++{
++    auto len = GetEnvironmentVariableW (name.toWideCharPointer(), nullptr, 0);
++
++    if (len == 0)
++        return String (defaultValue);
++
++    HeapBlock<WCHAR> buffer (len);
++    len = GetEnvironmentVariableW (name.toWideCharPointer(), buffer, len);
++
++    return String (CharPointer_wchar_t (buffer),
++                   CharPointer_wchar_t (buffer + len));
++}
++
++//==============================================================================
++uint32 juce_millisecondsSinceStartup() noexcept
++{
++    return (uint32) timeGetTime();
++}
++
++//==============================================================================
++class HiResCounterHandler
++{
++public:
++    HiResCounterHandler()
++        : hiResTicksOffset (0)
++    {
++        // This macro allows you to override the default timer-period
++        // used on Windows. By default this is set to 1, because that has
++        // always been the value used in JUCE apps, and changing it could
++        // affect the behaviour of existing code, but you may wish to make
++        // it larger (or set it to 0 to use the system default) to make your
++        // app less demanding on the CPU.
++        // For more info, see win32 documentation about the timeBeginPeriod
++        // function.
++       #ifndef JUCE_WIN32_TIMER_PERIOD
++        #define JUCE_WIN32_TIMER_PERIOD 1
++       #endif
++
++       #if JUCE_WIN32_TIMER_PERIOD > 0
++        [[maybe_unused]] auto res = timeBeginPeriod (JUCE_WIN32_TIMER_PERIOD);
++        jassert (res == TIMERR_NOERROR);
++       #endif
++
++        LARGE_INTEGER f;
++        QueryPerformanceFrequency (&f);
++        hiResTicksPerSecond = f.QuadPart;
++        hiResTicksScaleFactor = 1000.0 / (double) hiResTicksPerSecond;
++    }
++
++    inline int64 getHighResolutionTicks() noexcept
++    {
++        LARGE_INTEGER ticks;
++        QueryPerformanceCounter (&ticks);
++        return ticks.QuadPart + hiResTicksOffset;
++    }
++
++    inline double getMillisecondCounterHiRes() noexcept
++    {
++        return (double) getHighResolutionTicks() * hiResTicksScaleFactor;
++    }
++
++    int64 hiResTicksPerSecond, hiResTicksOffset;
++    double hiResTicksScaleFactor;
++};
++
++static HiResCounterHandler hiResCounterHandler;
++
++int64  Time::getHighResolutionTicksPerSecond() noexcept  { return hiResCounterHandler.hiResTicksPerSecond; }
++int64  Time::getHighResolutionTicks() noexcept           { return hiResCounterHandler.getHighResolutionTicks(); }
++double Time::getMillisecondCounterHiRes() noexcept       { return hiResCounterHandler.getMillisecondCounterHiRes(); }
++
++//==============================================================================
++static int64 juce_getClockCycleCounter() noexcept
++{
++ #if JUCE_MSVC
++  #if JUCE_INTEL
++    // MS intrinsics version...
++    return (int64) __rdtsc();
++  #elif JUCE_ARM
++   #if defined (_M_ARM)
++    return __rdpmccntr64();
++   #elif defined (_M_ARM64) || defined (_M_ARM64EC)
++    return _ReadStatusReg (ARM64_PMCCNTR_EL0);
++   #else
++    #error Unknown arm architecture
++   #endif
++  #endif
++ #elif JUCE_GCC || JUCE_CLANG
++  #if JUCE_INTEL
++    // GNU inline asm version...
++    unsigned int hi = 0, lo = 0;
++
++    __asm__ __volatile__ (
++        "xor %%eax, %%eax               \n\
++         xor %%edx, %%edx               \n\
++         rdtsc                          \n\
++         movl %%eax, %[lo]              \n\
++         movl %%edx, %[hi]"
++         :
++         : [hi] "m" (hi),
++           [lo] "m" (lo)
++         : "cc", "eax", "ebx", "ecx", "edx", "memory");
++
++    return (int64) ((((uint64) hi) << 32) | lo);
++  #elif JUCE_ARM
++    int64 retval;
++
++    __asm__ __volatile__ ("mrs %0, cntvct_el0" : "=r"(retval));
++    return retval;
++  #endif
++ #else
++  #error "unknown compiler?"
++ #endif
++}
++
++int SystemStats::getCpuSpeedInMegahertz()
++{
++    auto cycles = juce_getClockCycleCounter();
++    auto millis = Time::getMillisecondCounter();
++    int lastResult = 0;
++
++    for (;;)
++    {
++        int n = 1000000;
++        while (--n > 0) {}
++
++        auto millisElapsed = Time::getMillisecondCounter() - millis;
++        auto cyclesNow = juce_getClockCycleCounter();
++
++        if (millisElapsed > 80)
++        {
++            auto newResult = (int) (((cyclesNow - cycles) / millisElapsed) / 1000);
++
++            if (millisElapsed > 500 || (lastResult == newResult && newResult > 100))
++                return newResult;
++
++            lastResult = newResult;
++        }
++    }
++}
++
++
++//==============================================================================
++bool Time::setSystemTimeToThisTime() const
++{
++    SYSTEMTIME st;
++
++    st.wDayOfWeek = 0;
++    st.wYear           = (WORD) getYear();
++    st.wMonth          = (WORD) (getMonth() + 1);
++    st.wDay            = (WORD) getDayOfMonth();
++    st.wHour           = (WORD) getHours();
++    st.wMinute         = (WORD) getMinutes();
++    st.wSecond         = (WORD) getSeconds();
++    st.wMilliseconds   = (WORD) (millisSinceEpoch % 1000);
++
++    // do this twice because of daylight saving conversion problems - the
++    // first one sets it up, the second one kicks it in.
++    // NB: the local variable is here to avoid analysers warning about having
++    // two identical sub-expressions in the return statement
++    auto firstCallToSetTimezone = SetLocalTime (&st) != 0;
++    return firstCallToSetTimezone && SetLocalTime (&st) != 0;
++}
++
++int SystemStats::getPageSize()
++{
++    SYSTEM_INFO systemInfo;
++    GetNativeSystemInfo (&systemInfo);
++
++    return (int) systemInfo.dwPageSize;
++}
++
++//==============================================================================
++String SystemStats::getLogonName()
++{
++    TCHAR text [256] = { 0 };
++    auto len = (DWORD) numElementsInArray (text) - 1;
++    GetUserName (text, &len);
++    return String (text, len);
++}
++
++String SystemStats::getFullUserName()
++{
++    return getLogonName();
++}
++
++String SystemStats::getComputerName()
++{
++    TCHAR text[128] = { 0 };
++    auto len = (DWORD) numElementsInArray (text) - 1;
++    GetComputerNameEx (ComputerNamePhysicalDnsHostname, text, &len);
++    return String (text, len);
++}
++
++static String getLocaleValue (LCID locale, LCTYPE key, const char* defaultValue)
++{
++    TCHAR buffer [256] = { 0 };
++    if (GetLocaleInfo (locale, key, buffer, 255) > 0)
++        return buffer;
++
++    return defaultValue;
++}
++
++String SystemStats::getUserLanguage()     { return getLocaleValue (LOCALE_USER_DEFAULT, LOCALE_SISO639LANGNAME,  "en"); }
++String SystemStats::getUserRegion()       { return getLocaleValue (LOCALE_USER_DEFAULT, LOCALE_SISO3166CTRYNAME, "US"); }
++
++String SystemStats::getDisplayLanguage()
++{
++    DynamicLibrary dll ("kernel32.dll");
++    JUCE_LOAD_WINAPI_FUNCTION (dll,
++                               GetUserPreferredUILanguages,
++                               getUserPreferredUILanguages,
++                               BOOL,
++                               (DWORD, PULONG, PZZWSTR, PULONG))
++
++    constexpr auto defaultResult = "en";
++
++    if (getUserPreferredUILanguages == nullptr)
++        return defaultResult;
++
++    ULONG numLanguages = 0;
++    ULONG numCharsInLanguagesBuffer = 0;
++
++    // Retrieving the necessary buffer size for storing the list of languages
++    if (! getUserPreferredUILanguages (MUI_LANGUAGE_NAME, &numLanguages, nullptr, &numCharsInLanguagesBuffer))
++        return defaultResult;
++
++    std::vector<WCHAR> languagesBuffer (numCharsInLanguagesBuffer);
++    const auto success = getUserPreferredUILanguages (MUI_LANGUAGE_NAME,
++                                                      &numLanguages,
++                                                      languagesBuffer.data(),
++                                                      &numCharsInLanguagesBuffer);
++
++    if (! success || numLanguages == 0)
++        return defaultResult;
++
++    // The buffer contains a zero delimited list of languages, the first being
++    // the currently displayed language.
++    return languagesBuffer.data();
++}
++
++static constexpr DWORD generateProviderID (const char* string)
++{
++    return (DWORD) string[0] << 0x18
++         | (DWORD) string[1] << 0x10
++         | (DWORD) string[2] << 0x08
++         | (DWORD) string[3] << 0x00;
++}
++
++static std::optional<std::vector<std::byte>> readSMBIOSData()
++{
++    const auto sig = generateProviderID ("RSMB");
++    const auto  id = generateProviderID ("RSDT");
++
++    if (const auto bufLen = GetSystemFirmwareTable (sig, id, nullptr, 0); bufLen > 0)
++    {
++        std::vector<std::byte> buffer;
++
++        buffer.resize (bufLen);
++
++        if (GetSystemFirmwareTable (sig, id, buffer.data(), bufLen) == buffer.size())
++            return std::make_optional (std::move (buffer));
++    }
++
++    return {};
++}
++
++String getLegacyUniqueDeviceID()
++{
++    if (const auto dump = readSMBIOSData())
++    {
++        uint64_t hash = 0;
++        const auto start = dump->data();
++        const auto end   = start + jmin (1024, (int) dump->size());
++
++        for (auto dataPtr = start; dataPtr != end; ++dataPtr)
++            hash = hash * (uint64_t) 101 + (uint8_t) *dataPtr;
++
++        return String (hash);
++    }
++
++    return {};
++}
++
++String SystemStats::getUniqueDeviceID()
++{
++    if (const auto smbiosBuffer = readSMBIOSData())
++    {
++        #pragma pack (push, 1)
++        struct RawSMBIOSData
++        {
++            uint8_t unused[4];
++            uint32_t length;
++        };
++
++        struct SMBIOSHeader
++        {
++            uint8_t  id;
++            uint8_t  length;
++            uint16_t handle;
++        };
++        #pragma pack (pop)
++
++        if (smbiosBuffer->size() < sizeof (RawSMBIOSData))
++        {
++            // Malformed buffer; not enough room for RawSMBIOSData instance
++            jassertfalse;
++            return {};
++        }
++
++        String uuid;
++        const auto* asRawSMBIOSData = unalignedPointerCast<const RawSMBIOSData*> (smbiosBuffer->data());
++
++        if (smbiosBuffer->size() < sizeof (RawSMBIOSData) + static_cast<size_t> (asRawSMBIOSData->length))
++        {
++            // Malformed buffer; declared length is longer than the buffer we were given
++            jassertfalse;
++            return {};
++        }
++
++        Span<const std::byte> content (smbiosBuffer->data() + sizeof (RawSMBIOSData), asRawSMBIOSData->length);
++
++        while (! content.empty())
++        {
++            if (content.size() < sizeof (SMBIOSHeader))
++            {
++                // Malformed buffer; not enough room for header
++                jassertfalse;
++                break;
++            }
++
++            const auto* header = unalignedPointerCast<const SMBIOSHeader*> (content.data());
++
++            if (content.size() < header->length)
++            {
++                // Malformed buffer; declared length is longer than the buffer we were given
++                jassertfalse;
++                break;
++            }
++
++            std::vector<std::string_view> strings;
++
++            // Each table comprises a struct and a varying number of null terminated
++            // strings. The string section is delimited by a pair of null terminators.
++            // Some fields in the header are indices into the string table.
++
++            const auto endOfStringTable = [&header, &strings, &content]
++            {
++                const auto* dataTable = unalignedPointerCast<const char*> (content.data());
++                size_t stringOffset = header->length;
++
++                while (stringOffset < content.size())
++                {
++                    const auto* str = dataTable + stringOffset;
++                    const auto maxLength = content.size() - stringOffset;
++                    const auto n = strnlen (str, maxLength);
++
++                    if (n == 0)
++                        break;
++
++                    strings.emplace_back (str, n);
++                    stringOffset += std::min (n + 1, maxLength);
++                }
++
++                const auto lengthAfterHeader = jmax ((size_t) header->length + 2, stringOffset + 1);
++                return jmin (lengthAfterHeader, content.size());
++            }();
++
++            const auto stringFromOffset = [&content, &strings] (size_t byteOffset) -> String
++            {
++                if (! isPositiveAndBelow (byteOffset, content.size()))
++                    return std::string{};
++
++                const auto index = std::to_integer<size_t> (content[byteOffset]);
++
++                if (index <= 0 || strings.size() < index)
++                    return std::string{};
++
++                const auto view = strings[index - 1];
++                return std::string { view };
++            };
++
++            enum
++            {
++                systemManufacturer      = 0x04,
++                systemProductName       = 0x05,
++                systemSerialNumber      = 0x07,
++                systemUUID              = 0x08, // 16byte UUID. Can be all 0xFF or all 0x00. Might be user changeable.
++                systemSKU               = 0x19,
++                systemFamily            = 0x1a,
++
++                baseboardManufacturer   = 0x04,
++                baseboardProduct        = 0x05,
++                baseboardVersion        = 0x06,
++                baseboardSerialNumber   = 0x07,
++                baseboardAssetTag       = 0x08,
++
++                processorManufacturer   = 0x07,
++                processorVersion        = 0x10,
++                processorAssetTag       = 0x21,
++                processorPartNumber     = 0x22
++            };
++
++            switch (header->id)
++            {
++                case 1: // System
++                {
++                    uuid += stringFromOffset (systemManufacturer);
++                    uuid += "\n";
++                    uuid += stringFromOffset (systemProductName);
++                    uuid += "\n";
++
++                    char hexBuf[(16 * 2) + 1]{};
++
++                    if (systemUUID + 16 < content.size())
++                    {
++                        const auto* src = content.data() + systemUUID;
++
++                        for (auto i = 0; i != 16; ++i)
++                            snprintf (hexBuf + 2 * i, 3, "%02hhX", std::to_integer<uint8_t> (src[i]));
++                    }
++
++                    uuid += hexBuf;
++                    uuid += "\n";
++                    break;
++                }
++
++                case 2: // Baseboard
++                    uuid += stringFromOffset (baseboardManufacturer);
++                    uuid += "\n";
++                    uuid += stringFromOffset (baseboardProduct);
++                    uuid += "\n";
++                    uuid += stringFromOffset (baseboardVersion);
++                    uuid += "\n";
++                    uuid += stringFromOffset (baseboardSerialNumber);
++                    uuid += "\n";
++                    uuid += stringFromOffset (baseboardAssetTag);
++                    uuid += "\n";
++                    break;
++
++                case 4: // Processor
++                    uuid += stringFromOffset (processorManufacturer);
++                    uuid += "\n";
++                    uuid += stringFromOffset (processorVersion);
++                    uuid += "\n";
++                    uuid += stringFromOffset (processorAssetTag);
++                    uuid += "\n";
++                    uuid += stringFromOffset (processorPartNumber);
++                    uuid += "\n";
++                    break;
++            }
++
++            content = Span (content.data() + endOfStringTable, content.size() - endOfStringTable);
++        }
++
++        return String (uuid.hashCode64());
++    }
++
++    // Please tell someone at JUCE if this occurs
++    jassertfalse;
++    return {};
++}
++
++} // namespace juce
+diff -ru -x '*.o' -x 'build*' -x CMakeCache.txt -x CMakeFiles juce/modules/juce_core/system/juce_CompilerWarnings.h juce_w/modules/juce_core/system/juce_CompilerWarnings.h
+--- juce/modules/juce_core/system/juce_CompilerWarnings.h	2026-12-14 09:22:32.599474673 +0100
++++ juce_w/modules/juce_core/system/juce_CompilerWarnings.h	2026-12-14 22:29:02.939685907 +0100
+@@ -1,254 +1,257 @@
+-/*
+-  ==============================================================================
+-
+-   This file is part of the JUCE framework.
+-   Copyright (c) Raw Material Software Limited
+-
+-   JUCE is an open source framework subject to commercial or open source
+-   licensing.
+-
+-   By downloading, installing, or using the JUCE framework, or combining the
+-   JUCE framework with any other source code, object code, content or any other
+-   copyrightable work, you agree to the terms of the JUCE End User Licence
+-   Agreement, and all incorporated terms including the JUCE Privacy Policy and
+-   the JUCE Website Terms of Service, as applicable, which will bind you. If you
+-   do not agree to the terms of these agreements, we will not license the JUCE
+-   framework to you, and you must discontinue the installation or download
+-   process and cease use of the JUCE framework.
+-
+-   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
+-   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
+-   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
+-
+-   Or:
+-
+-   You may also use this code under the terms of the AGPLv3:
+-   https://www.gnu.org/licenses/agpl-3.0.en.html
+-
+-   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
+-   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
+-   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
+-
+-  ==============================================================================
+-*/
+-
+-#pragma once
+-
+-#include "juce_TargetPlatform.h"
+-
+-/** Return the Nth argument. By passing a variadic pack followed by N other
+-    parameters, we can select one of those N parameter based on the length of
+-    the parameter pack.
+-*/
+-#define JUCE_NTH_ARG_(_00, _01, _02, _03, _04, _05, _06, _07, _08, _09,        \
+-                      _10, _11, _12, _13, _14, _15, _16, _17, _18, _19,        \
+-                      _20, _21, _22, _23, _24, _25, _26, _27, _28, _29,        \
+-                      _30, _31, _32, _33, _34, _35, _36, _37, _38, _39,        \
+-                      _40, _41, _42, _43, _44, _45, _46, _47, _48, _49, N, ...)\
+-    N
+-
+-#define JUCE_EACH_00_(FN)
+-#define JUCE_EACH_01_(FN, X)      FN(X)
+-#define JUCE_EACH_02_(FN, X, ...) FN(X) JUCE_EACH_01_(FN, __VA_ARGS__)
+-#define JUCE_EACH_03_(FN, X, ...) FN(X) JUCE_EACH_02_(FN, __VA_ARGS__)
+-#define JUCE_EACH_04_(FN, X, ...) FN(X) JUCE_EACH_03_(FN, __VA_ARGS__)
+-#define JUCE_EACH_05_(FN, X, ...) FN(X) JUCE_EACH_04_(FN, __VA_ARGS__)
+-#define JUCE_EACH_06_(FN, X, ...) FN(X) JUCE_EACH_05_(FN, __VA_ARGS__)
+-#define JUCE_EACH_07_(FN, X, ...) FN(X) JUCE_EACH_06_(FN, __VA_ARGS__)
+-#define JUCE_EACH_08_(FN, X, ...) FN(X) JUCE_EACH_07_(FN, __VA_ARGS__)
+-#define JUCE_EACH_09_(FN, X, ...) FN(X) JUCE_EACH_08_(FN, __VA_ARGS__)
+-#define JUCE_EACH_10_(FN, X, ...) FN(X) JUCE_EACH_09_(FN, __VA_ARGS__)
+-#define JUCE_EACH_11_(FN, X, ...) FN(X) JUCE_EACH_10_(FN, __VA_ARGS__)
+-#define JUCE_EACH_12_(FN, X, ...) FN(X) JUCE_EACH_11_(FN, __VA_ARGS__)
+-#define JUCE_EACH_13_(FN, X, ...) FN(X) JUCE_EACH_12_(FN, __VA_ARGS__)
+-#define JUCE_EACH_14_(FN, X, ...) FN(X) JUCE_EACH_13_(FN, __VA_ARGS__)
+-#define JUCE_EACH_15_(FN, X, ...) FN(X) JUCE_EACH_14_(FN, __VA_ARGS__)
+-#define JUCE_EACH_16_(FN, X, ...) FN(X) JUCE_EACH_15_(FN, __VA_ARGS__)
+-#define JUCE_EACH_17_(FN, X, ...) FN(X) JUCE_EACH_16_(FN, __VA_ARGS__)
+-#define JUCE_EACH_18_(FN, X, ...) FN(X) JUCE_EACH_17_(FN, __VA_ARGS__)
+-#define JUCE_EACH_19_(FN, X, ...) FN(X) JUCE_EACH_18_(FN, __VA_ARGS__)
+-#define JUCE_EACH_20_(FN, X, ...) FN(X) JUCE_EACH_19_(FN, __VA_ARGS__)
+-#define JUCE_EACH_21_(FN, X, ...) FN(X) JUCE_EACH_20_(FN, __VA_ARGS__)
+-#define JUCE_EACH_22_(FN, X, ...) FN(X) JUCE_EACH_21_(FN, __VA_ARGS__)
+-#define JUCE_EACH_23_(FN, X, ...) FN(X) JUCE_EACH_22_(FN, __VA_ARGS__)
+-#define JUCE_EACH_24_(FN, X, ...) FN(X) JUCE_EACH_23_(FN, __VA_ARGS__)
+-#define JUCE_EACH_25_(FN, X, ...) FN(X) JUCE_EACH_24_(FN, __VA_ARGS__)
+-#define JUCE_EACH_26_(FN, X, ...) FN(X) JUCE_EACH_25_(FN, __VA_ARGS__)
+-#define JUCE_EACH_27_(FN, X, ...) FN(X) JUCE_EACH_26_(FN, __VA_ARGS__)
+-#define JUCE_EACH_28_(FN, X, ...) FN(X) JUCE_EACH_27_(FN, __VA_ARGS__)
+-#define JUCE_EACH_29_(FN, X, ...) FN(X) JUCE_EACH_28_(FN, __VA_ARGS__)
+-#define JUCE_EACH_30_(FN, X, ...) FN(X) JUCE_EACH_29_(FN, __VA_ARGS__)
+-#define JUCE_EACH_31_(FN, X, ...) FN(X) JUCE_EACH_30_(FN, __VA_ARGS__)
+-#define JUCE_EACH_32_(FN, X, ...) FN(X) JUCE_EACH_31_(FN, __VA_ARGS__)
+-#define JUCE_EACH_33_(FN, X, ...) FN(X) JUCE_EACH_32_(FN, __VA_ARGS__)
+-#define JUCE_EACH_34_(FN, X, ...) FN(X) JUCE_EACH_33_(FN, __VA_ARGS__)
+-#define JUCE_EACH_35_(FN, X, ...) FN(X) JUCE_EACH_34_(FN, __VA_ARGS__)
+-#define JUCE_EACH_36_(FN, X, ...) FN(X) JUCE_EACH_35_(FN, __VA_ARGS__)
+-#define JUCE_EACH_37_(FN, X, ...) FN(X) JUCE_EACH_36_(FN, __VA_ARGS__)
+-#define JUCE_EACH_38_(FN, X, ...) FN(X) JUCE_EACH_37_(FN, __VA_ARGS__)
+-#define JUCE_EACH_39_(FN, X, ...) FN(X) JUCE_EACH_38_(FN, __VA_ARGS__)
+-#define JUCE_EACH_40_(FN, X, ...) FN(X) JUCE_EACH_39_(FN, __VA_ARGS__)
+-#define JUCE_EACH_41_(FN, X, ...) FN(X) JUCE_EACH_40_(FN, __VA_ARGS__)
+-#define JUCE_EACH_42_(FN, X, ...) FN(X) JUCE_EACH_41_(FN, __VA_ARGS__)
+-#define JUCE_EACH_43_(FN, X, ...) FN(X) JUCE_EACH_42_(FN, __VA_ARGS__)
+-#define JUCE_EACH_44_(FN, X, ...) FN(X) JUCE_EACH_43_(FN, __VA_ARGS__)
+-#define JUCE_EACH_45_(FN, X, ...) FN(X) JUCE_EACH_44_(FN, __VA_ARGS__)
+-#define JUCE_EACH_46_(FN, X, ...) FN(X) JUCE_EACH_45_(FN, __VA_ARGS__)
+-#define JUCE_EACH_47_(FN, X, ...) FN(X) JUCE_EACH_46_(FN, __VA_ARGS__)
+-#define JUCE_EACH_48_(FN, X, ...) FN(X) JUCE_EACH_47_(FN, __VA_ARGS__)
+-#define JUCE_EACH_49_(FN, X, ...) FN(X) JUCE_EACH_48_(FN, __VA_ARGS__)
+-
+-/** Apply the macro FN to each of the other arguments. */
+-#define JUCE_EACH(FN, ...)                                                     \
+-    JUCE_NTH_ARG_(, __VA_ARGS__,                                               \
+-                  JUCE_EACH_49_,                                               \
+-                  JUCE_EACH_48_,                                               \
+-                  JUCE_EACH_47_,                                               \
+-                  JUCE_EACH_46_,                                               \
+-                  JUCE_EACH_45_,                                               \
+-                  JUCE_EACH_44_,                                               \
+-                  JUCE_EACH_43_,                                               \
+-                  JUCE_EACH_42_,                                               \
+-                  JUCE_EACH_41_,                                               \
+-                  JUCE_EACH_40_,                                               \
+-                  JUCE_EACH_39_,                                               \
+-                  JUCE_EACH_38_,                                               \
+-                  JUCE_EACH_37_,                                               \
+-                  JUCE_EACH_36_,                                               \
+-                  JUCE_EACH_35_,                                               \
+-                  JUCE_EACH_34_,                                               \
+-                  JUCE_EACH_33_,                                               \
+-                  JUCE_EACH_32_,                                               \
+-                  JUCE_EACH_31_,                                               \
+-                  JUCE_EACH_30_,                                               \
+-                  JUCE_EACH_29_,                                               \
+-                  JUCE_EACH_28_,                                               \
+-                  JUCE_EACH_27_,                                               \
+-                  JUCE_EACH_26_,                                               \
+-                  JUCE_EACH_25_,                                               \
+-                  JUCE_EACH_24_,                                               \
+-                  JUCE_EACH_23_,                                               \
+-                  JUCE_EACH_22_,                                               \
+-                  JUCE_EACH_21_,                                               \
+-                  JUCE_EACH_20_,                                               \
+-                  JUCE_EACH_19_,                                               \
+-                  JUCE_EACH_18_,                                               \
+-                  JUCE_EACH_17_,                                               \
+-                  JUCE_EACH_16_,                                               \
+-                  JUCE_EACH_15_,                                               \
+-                  JUCE_EACH_14_,                                               \
+-                  JUCE_EACH_13_,                                               \
+-                  JUCE_EACH_12_,                                               \
+-                  JUCE_EACH_11_,                                               \
+-                  JUCE_EACH_10_,                                               \
+-                  JUCE_EACH_09_,                                               \
+-                  JUCE_EACH_08_,                                               \
+-                  JUCE_EACH_07_,                                               \
+-                  JUCE_EACH_06_,                                               \
+-                  JUCE_EACH_05_,                                               \
+-                  JUCE_EACH_04_,                                               \
+-                  JUCE_EACH_03_,                                               \
+-                  JUCE_EACH_02_,                                               \
+-                  JUCE_EACH_01_,                                               \
+-                  JUCE_EACH_00_)                                               \
+-    (FN, __VA_ARGS__)
+-
+-/** Concatenate two tokens to form a new token. */
+-#define JUCE_CONCAT_(a, b) a##b
+-#define JUCE_CONCAT(a, b) JUCE_CONCAT_(a, b)
+-
+-/** Quote the argument, turning it into a string. */
+-#define JUCE_TO_STRING(x) #x
+-
+-#if JUCE_CLANG || JUCE_GCC
+-    #define JUCE_IGNORE_GCC_IMPL_(compiler, warning)
+-    #define JUCE_IGNORE_GCC_IMPL_0(compiler, warning)
+-    #define JUCE_IGNORE_GCC_IMPL_1(compiler, warning)                          \
+-        _Pragma(JUCE_TO_STRING(compiler diagnostic ignored warning))
+-
+-    /** If 'warning' is recognised by this compiler, ignore it. */
+-    #if defined (__has_warning)
+-        #define JUCE_IGNORE_GCC_LIKE(compiler, warning)                        \
+-            JUCE_CONCAT(JUCE_IGNORE_GCC_IMPL_, __has_warning(warning))(compiler, warning)
+-    #else
+-        #define JUCE_IGNORE_GCC_LIKE(compiler, warning)                        \
+-            JUCE_IGNORE_GCC_IMPL_1(compiler, warning)
+-    #endif
+-
+-    /** Ignore GCC/clang-specific warnings. */
+-    #define JUCE_IGNORE_GCC(warning)   JUCE_IGNORE_GCC_LIKE(GCC, warning)
+-    #define JUCE_IGNORE_clang(warning) JUCE_IGNORE_GCC_LIKE(clang, warning)
+-
+-    #define JUCE_IGNORE_WARNINGS_GCC_LIKE(compiler, ...)                       \
+-        _Pragma(JUCE_TO_STRING(compiler diagnostic push))                      \
+-        JUCE_EACH(JUCE_CONCAT(JUCE_IGNORE_, compiler), __VA_ARGS__)
+-
+-    /** Push a new warning scope, and then ignore each warning for either clang
+-        or gcc. If the compiler doesn't support __has_warning, we add -Wpragmas
+-        as the first disabled warning because otherwise we might get complaints
+-        about unknown warning options.
+-    */
+-    #if defined (__has_warning)
+-        #define JUCE_PUSH_WARNINGS_GCC_LIKE(compiler, ...)                     \
+-            JUCE_IGNORE_WARNINGS_GCC_LIKE(compiler, __VA_ARGS__)
+-    #else
+-        #define JUCE_PUSH_WARNINGS_GCC_LIKE(compiler, ...)                     \
+-            JUCE_IGNORE_WARNINGS_GCC_LIKE(compiler, "-Wpragmas", __VA_ARGS__)
+-    #endif
+-
+-    /** Pop the current warning scope. */
+-    #define JUCE_POP_WARNINGS_GCC_LIKE(compiler)                               \
+-        _Pragma(JUCE_TO_STRING(compiler diagnostic pop))
+-
+-    /** Push/pop warnings on compilers with gcc-like warning flags.
+-        These macros expand to nothing on other compilers (like MSVC).
+-    */
+-    #if JUCE_CLANG
+-        #define JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE(...) JUCE_PUSH_WARNINGS_GCC_LIKE(clang, __VA_ARGS__)
+-        #define JUCE_END_IGNORE_WARNINGS_GCC_LIKE JUCE_POP_WARNINGS_GCC_LIKE(clang)
+-    #else
+-        #define JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE(...) JUCE_PUSH_WARNINGS_GCC_LIKE(GCC, __VA_ARGS__)
+-        #define JUCE_END_IGNORE_WARNINGS_GCC_LIKE JUCE_POP_WARNINGS_GCC_LIKE(GCC)
+-    #endif
+-#else
+-    #define JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE(...)
+-    #define JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+-#endif
+-
+-/** Push/pop warnings on MSVC. These macros expand to nothing on other
+-    compilers (like clang and gcc).
+-*/
+-#if JUCE_MSVC
+-    #define JUCE_IGNORE_MSVC(warnings) __pragma(warning(disable:warnings))
+-    #define JUCE_BEGIN_IGNORE_WARNINGS_LEVEL_MSVC(level, warnings)              \
+-        __pragma(warning(push, level)) JUCE_IGNORE_MSVC(warnings)
+-    #define JUCE_BEGIN_IGNORE_WARNINGS_MSVC(warnings)                           \
+-        __pragma(warning(push)) JUCE_IGNORE_MSVC(warnings)
+-    #define JUCE_END_IGNORE_WARNINGS_MSVC __pragma(warning(pop))
+-#else
+-    #define JUCE_IGNORE_MSVC(warnings)
+-    #define JUCE_BEGIN_IGNORE_WARNINGS_LEVEL_MSVC(level, warnings)
+-    #define JUCE_BEGIN_IGNORE_WARNINGS_MSVC(warnings)
+-    #define JUCE_END_IGNORE_WARNINGS_MSVC
+-#endif
+-
+-#if JUCE_MAC || JUCE_IOS
+-    #define JUCE_SANITIZER_ATTRIBUTE_MINIMUM_CLANG_VERSION 11
+-#else
+-    #define JUCE_SANITIZER_ATTRIBUTE_MINIMUM_CLANG_VERSION 9
+-#endif
+-
+-/** Disable sanitizers for a range of functions.
+-
+-    This functionality doesn't seem to exist on GCC yet, so at the moment this only works for clang.
+-*/
+-#if JUCE_CLANG && __clang_major__ >= JUCE_SANITIZER_ATTRIBUTE_MINIMUM_CLANG_VERSION
+-    #define JUCE_BEGIN_NO_SANITIZE(warnings)                                    \
+-        _Pragma (JUCE_TO_STRING (clang attribute push (__attribute__ ((no_sanitize (warnings))), apply_to=function)))
+-    #define JUCE_END_NO_SANITIZE _Pragma (JUCE_TO_STRING (clang attribute pop))
+-#else
+-    #define JUCE_BEGIN_NO_SANITIZE(warnings)
+-    #define JUCE_END_NO_SANITIZE
+-#endif
+-
+-#undef JUCE_SANITIZER_ATTRIBUTE_MINIMUM_CLANG_VERSION
++/*
++  ==============================================================================
++
++   This file is part of the JUCE framework.
++   Copyright (c) Raw Material Software Limited
++
++   JUCE is an open source framework subject to commercial or open source
++   licensing.
++
++   By downloading, installing, or using the JUCE framework, or combining the
++   JUCE framework with any other source code, object code, content or any other
++   copyrightable work, you agree to the terms of the JUCE End User Licence
++   Agreement, and all incorporated terms including the JUCE Privacy Policy and
++   the JUCE Website Terms of Service, as applicable, which will bind you. If you
++   do not agree to the terms of these agreements, we will not license the JUCE
++   framework to you, and you must discontinue the installation or download
++   process and cease use of the JUCE framework.
++
++   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
++   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
++   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
++
++   Or:
++
++   You may also use this code under the terms of the AGPLv3:
++   https://www.gnu.org/licenses/agpl-3.0.en.html
++
++   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
++   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
++   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
++
++  ==============================================================================
++*/
++
++#pragma once
++
++#include "juce_TargetPlatform.h"
++
++/** Return the Nth argument. By passing a variadic pack followed by N other
++    parameters, we can select one of those N parameter based on the length of
++    the parameter pack.
++*/
++#define JUCE_NTH_ARG_(_00, _01, _02, _03, _04, _05, _06, _07, _08, _09,        \
++                      _10, _11, _12, _13, _14, _15, _16, _17, _18, _19,        \
++                      _20, _21, _22, _23, _24, _25, _26, _27, _28, _29,        \
++                      _30, _31, _32, _33, _34, _35, _36, _37, _38, _39,        \
++                      _40, _41, _42, _43, _44, _45, _46, _47, _48, _49, N, ...)\
++    N
++
++#define JUCE_EACH_00_(FN)
++#define JUCE_EACH_01_(FN, X)      FN(X)
++#define JUCE_EACH_02_(FN, X, ...) FN(X) JUCE_EACH_01_(FN, __VA_ARGS__)
++#define JUCE_EACH_03_(FN, X, ...) FN(X) JUCE_EACH_02_(FN, __VA_ARGS__)
++#define JUCE_EACH_04_(FN, X, ...) FN(X) JUCE_EACH_03_(FN, __VA_ARGS__)
++#define JUCE_EACH_05_(FN, X, ...) FN(X) JUCE_EACH_04_(FN, __VA_ARGS__)
++#define JUCE_EACH_06_(FN, X, ...) FN(X) JUCE_EACH_05_(FN, __VA_ARGS__)
++#define JUCE_EACH_07_(FN, X, ...) FN(X) JUCE_EACH_06_(FN, __VA_ARGS__)
++#define JUCE_EACH_08_(FN, X, ...) FN(X) JUCE_EACH_07_(FN, __VA_ARGS__)
++#define JUCE_EACH_09_(FN, X, ...) FN(X) JUCE_EACH_08_(FN, __VA_ARGS__)
++#define JUCE_EACH_10_(FN, X, ...) FN(X) JUCE_EACH_09_(FN, __VA_ARGS__)
++#define JUCE_EACH_11_(FN, X, ...) FN(X) JUCE_EACH_10_(FN, __VA_ARGS__)
++#define JUCE_EACH_12_(FN, X, ...) FN(X) JUCE_EACH_11_(FN, __VA_ARGS__)
++#define JUCE_EACH_13_(FN, X, ...) FN(X) JUCE_EACH_12_(FN, __VA_ARGS__)
++#define JUCE_EACH_14_(FN, X, ...) FN(X) JUCE_EACH_13_(FN, __VA_ARGS__)
++#define JUCE_EACH_15_(FN, X, ...) FN(X) JUCE_EACH_14_(FN, __VA_ARGS__)
++#define JUCE_EACH_16_(FN, X, ...) FN(X) JUCE_EACH_15_(FN, __VA_ARGS__)
++#define JUCE_EACH_17_(FN, X, ...) FN(X) JUCE_EACH_16_(FN, __VA_ARGS__)
++#define JUCE_EACH_18_(FN, X, ...) FN(X) JUCE_EACH_17_(FN, __VA_ARGS__)
++#define JUCE_EACH_19_(FN, X, ...) FN(X) JUCE_EACH_18_(FN, __VA_ARGS__)
++#define JUCE_EACH_20_(FN, X, ...) FN(X) JUCE_EACH_19_(FN, __VA_ARGS__)
++#define JUCE_EACH_21_(FN, X, ...) FN(X) JUCE_EACH_20_(FN, __VA_ARGS__)
++#define JUCE_EACH_22_(FN, X, ...) FN(X) JUCE_EACH_21_(FN, __VA_ARGS__)
++#define JUCE_EACH_23_(FN, X, ...) FN(X) JUCE_EACH_22_(FN, __VA_ARGS__)
++#define JUCE_EACH_24_(FN, X, ...) FN(X) JUCE_EACH_23_(FN, __VA_ARGS__)
++#define JUCE_EACH_25_(FN, X, ...) FN(X) JUCE_EACH_24_(FN, __VA_ARGS__)
++#define JUCE_EACH_26_(FN, X, ...) FN(X) JUCE_EACH_25_(FN, __VA_ARGS__)
++#define JUCE_EACH_27_(FN, X, ...) FN(X) JUCE_EACH_26_(FN, __VA_ARGS__)
++#define JUCE_EACH_28_(FN, X, ...) FN(X) JUCE_EACH_27_(FN, __VA_ARGS__)
++#define JUCE_EACH_29_(FN, X, ...) FN(X) JUCE_EACH_28_(FN, __VA_ARGS__)
++#define JUCE_EACH_30_(FN, X, ...) FN(X) JUCE_EACH_29_(FN, __VA_ARGS__)
++#define JUCE_EACH_31_(FN, X, ...) FN(X) JUCE_EACH_30_(FN, __VA_ARGS__)
++#define JUCE_EACH_32_(FN, X, ...) FN(X) JUCE_EACH_31_(FN, __VA_ARGS__)
++#define JUCE_EACH_33_(FN, X, ...) FN(X) JUCE_EACH_32_(FN, __VA_ARGS__)
++#define JUCE_EACH_34_(FN, X, ...) FN(X) JUCE_EACH_33_(FN, __VA_ARGS__)
++#define JUCE_EACH_35_(FN, X, ...) FN(X) JUCE_EACH_34_(FN, __VA_ARGS__)
++#define JUCE_EACH_36_(FN, X, ...) FN(X) JUCE_EACH_35_(FN, __VA_ARGS__)
++#define JUCE_EACH_37_(FN, X, ...) FN(X) JUCE_EACH_36_(FN, __VA_ARGS__)
++#define JUCE_EACH_38_(FN, X, ...) FN(X) JUCE_EACH_37_(FN, __VA_ARGS__)
++#define JUCE_EACH_39_(FN, X, ...) FN(X) JUCE_EACH_38_(FN, __VA_ARGS__)
++#define JUCE_EACH_40_(FN, X, ...) FN(X) JUCE_EACH_39_(FN, __VA_ARGS__)
++#define JUCE_EACH_41_(FN, X, ...) FN(X) JUCE_EACH_40_(FN, __VA_ARGS__)
++#define JUCE_EACH_42_(FN, X, ...) FN(X) JUCE_EACH_41_(FN, __VA_ARGS__)
++#define JUCE_EACH_43_(FN, X, ...) FN(X) JUCE_EACH_42_(FN, __VA_ARGS__)
++#define JUCE_EACH_44_(FN, X, ...) FN(X) JUCE_EACH_43_(FN, __VA_ARGS__)
++#define JUCE_EACH_45_(FN, X, ...) FN(X) JUCE_EACH_44_(FN, __VA_ARGS__)
++#define JUCE_EACH_46_(FN, X, ...) FN(X) JUCE_EACH_45_(FN, __VA_ARGS__)
++#define JUCE_EACH_47_(FN, X, ...) FN(X) JUCE_EACH_46_(FN, __VA_ARGS__)
++#define JUCE_EACH_48_(FN, X, ...) FN(X) JUCE_EACH_47_(FN, __VA_ARGS__)
++#define JUCE_EACH_49_(FN, X, ...) FN(X) JUCE_EACH_48_(FN, __VA_ARGS__)
++
++/** Apply the macro FN to each of the other arguments. */
++#define JUCE_EACH(FN, ...)                                                     \
++    JUCE_NTH_ARG_(, __VA_ARGS__,                                               \
++                  JUCE_EACH_49_,                                               \
++                  JUCE_EACH_48_,                                               \
++                  JUCE_EACH_47_,                                               \
++                  JUCE_EACH_46_,                                               \
++                  JUCE_EACH_45_,                                               \
++                  JUCE_EACH_44_,                                               \
++                  JUCE_EACH_43_,                                               \
++                  JUCE_EACH_42_,                                               \
++                  JUCE_EACH_41_,                                               \
++                  JUCE_EACH_40_,                                               \
++                  JUCE_EACH_39_,                                               \
++                  JUCE_EACH_38_,                                               \
++                  JUCE_EACH_37_,                                               \
++                  JUCE_EACH_36_,                                               \
++                  JUCE_EACH_35_,                                               \
++                  JUCE_EACH_34_,                                               \
++                  JUCE_EACH_33_,                                               \
++                  JUCE_EACH_32_,                                               \
++                  JUCE_EACH_31_,                                               \
++                  JUCE_EACH_30_,                                               \
++                  JUCE_EACH_29_,                                               \
++                  JUCE_EACH_28_,                                               \
++                  JUCE_EACH_27_,                                               \
++                  JUCE_EACH_26_,                                               \
++                  JUCE_EACH_25_,                                               \
++                  JUCE_EACH_24_,                                               \
++                  JUCE_EACH_23_,                                               \
++                  JUCE_EACH_22_,                                               \
++                  JUCE_EACH_21_,                                               \
++                  JUCE_EACH_20_,                                               \
++                  JUCE_EACH_19_,                                               \
++                  JUCE_EACH_18_,                                               \
++                  JUCE_EACH_17_,                                               \
++                  JUCE_EACH_16_,                                               \
++                  JUCE_EACH_15_,                                               \
++                  JUCE_EACH_14_,                                               \
++                  JUCE_EACH_13_,                                               \
++                  JUCE_EACH_12_,                                               \
++                  JUCE_EACH_11_,                                               \
++                  JUCE_EACH_10_,                                               \
++                  JUCE_EACH_09_,                                               \
++                  JUCE_EACH_08_,                                               \
++                  JUCE_EACH_07_,                                               \
++                  JUCE_EACH_06_,                                               \
++                  JUCE_EACH_05_,                                               \
++                  JUCE_EACH_04_,                                               \
++                  JUCE_EACH_03_,                                               \
++                  JUCE_EACH_02_,                                               \
++                  JUCE_EACH_01_,                                               \
++                  JUCE_EACH_00_)                                               \
++    (FN, __VA_ARGS__)
++
++/** Concatenate two tokens to form a new token. */
++#define JUCE_CONCAT_(a, b) a##b
++#define JUCE_CONCAT(a, b) JUCE_CONCAT_(a, b)
++
++/** Quote the argument, turning it into a string. */
++#define JUCE_TO_STRING(x) #x
++
++#if JUCE_CLANG || JUCE_GCC
++    #define JUCE_IGNORE_GCC_IMPL_(compiler, warning)
++    #define JUCE_IGNORE_GCC_IMPL_0(compiler, warning)
++    #define JUCE_IGNORE_GCC_IMPL_1(compiler, warning)                          \
++        _Pragma(JUCE_TO_STRING(compiler diagnostic ignored warning))
++
++    /** If 'warning' is recognised by this compiler, ignore it. */
++    #if defined (__has_warning)
++        #define JUCE_IGNORE_GCC_LIKE(compiler, warning)                        \
++            JUCE_CONCAT(JUCE_IGNORE_GCC_IMPL_, __has_warning(warning))(compiler, warning)
++    #else
++        #define JUCE_IGNORE_GCC_LIKE(compiler, warning)                        \
++            JUCE_IGNORE_GCC_IMPL_1(compiler, warning)
++    #endif
++
++    /** Ignore GCC/clang-specific warnings. */
++    #define JUCE_IGNORE_GCC(warning)   JUCE_IGNORE_GCC_LIKE(GCC, warning)
++    #define JUCE_IGNORE_clang(warning) JUCE_IGNORE_GCC_LIKE(clang, warning)
++
++    #define JUCE_IGNORE_WARNINGS_GCC_LIKE(compiler, ...)                       \
++        _Pragma(JUCE_TO_STRING(compiler diagnostic push))                      \
++        JUCE_EACH(JUCE_CONCAT(JUCE_IGNORE_, compiler), __VA_ARGS__)
++
++    /** Push a new warning scope, and then ignore each warning for either clang
++        or gcc. If the compiler doesn't support __has_warning, we add -Wpragmas
++        as the first disabled warning because otherwise we might get complaints
++        about unknown warning options.
++    */
++    #if defined (__has_warning)
++        #define JUCE_PUSH_WARNINGS_GCC_LIKE(compiler, ...)                     \
++            JUCE_IGNORE_WARNINGS_GCC_LIKE(compiler, __VA_ARGS__)
++    #else
++        #define JUCE_PUSH_WARNINGS_GCC_LIKE(compiler, ...)                     \
++            JUCE_IGNORE_WARNINGS_GCC_LIKE(compiler, "-Wpragmas", __VA_ARGS__)
++    #endif
++
++    /** Pop the current warning scope. */
++    #define JUCE_POP_WARNINGS_GCC_LIKE(compiler)                               \
++        _Pragma(JUCE_TO_STRING(compiler diagnostic pop))
++
++    /** Push/pop warnings on compilers with gcc-like warning flags.
++        These macros expand to nothing on other compilers (like MSVC).
++    */
++    #if defined (__MINGW32__) && ! JUCE_CLANG   // MinGW GCC: _Pragma inside lambdas breaks parsing
++        #define JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE(...)
++        #define JUCE_END_IGNORE_WARNINGS_GCC_LIKE
++    #elif JUCE_CLANG
++        #define JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE(...) JUCE_PUSH_WARNINGS_GCC_LIKE(clang, __VA_ARGS__)
++        #define JUCE_END_IGNORE_WARNINGS_GCC_LIKE JUCE_POP_WARNINGS_GCC_LIKE(clang)
++    #else
++        #define JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE(...) JUCE_PUSH_WARNINGS_GCC_LIKE(GCC, __VA_ARGS__)
++        #define JUCE_END_IGNORE_WARNINGS_GCC_LIKE JUCE_POP_WARNINGS_GCC_LIKE(GCC)
++    #endif
++#else
++    #define JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE(...)
++    #define JUCE_END_IGNORE_WARNINGS_GCC_LIKE
++#endif
++
++/** Push/pop warnings on MSVC. These macros expand to nothing on other
++    compilers (like clang and gcc).
++*/
++#if JUCE_MSVC
++    #define JUCE_IGNORE_MSVC(warnings) __pragma(warning(disable:warnings))
++    #define JUCE_BEGIN_IGNORE_WARNINGS_LEVEL_MSVC(level, warnings)              \
++        __pragma(warning(push, level)) JUCE_IGNORE_MSVC(warnings)
++    #define JUCE_BEGIN_IGNORE_WARNINGS_MSVC(warnings)                           \
++        __pragma(warning(push)) JUCE_IGNORE_MSVC(warnings)
++    #define JUCE_END_IGNORE_WARNINGS_MSVC __pragma(warning(pop))
++#else
++    #define JUCE_IGNORE_MSVC(warnings)
++    #define JUCE_BEGIN_IGNORE_WARNINGS_LEVEL_MSVC(level, warnings)
++    #define JUCE_BEGIN_IGNORE_WARNINGS_MSVC(warnings)
++    #define JUCE_END_IGNORE_WARNINGS_MSVC
++#endif
++
++#if JUCE_MAC || JUCE_IOS
++    #define JUCE_SANITIZER_ATTRIBUTE_MINIMUM_CLANG_VERSION 11
++#else
++    #define JUCE_SANITIZER_ATTRIBUTE_MINIMUM_CLANG_VERSION 9
++#endif
++
++/** Disable sanitizers for a range of functions.
++
++    This functionality doesn't seem to exist on GCC yet, so at the moment this only works for clang.
++*/
++#if JUCE_CLANG && __clang_major__ >= JUCE_SANITIZER_ATTRIBUTE_MINIMUM_CLANG_VERSION
++    #define JUCE_BEGIN_NO_SANITIZE(warnings)                                    \
++        _Pragma (JUCE_TO_STRING (clang attribute push (__attribute__ ((no_sanitize (warnings))), apply_to=function)))
++    #define JUCE_END_NO_SANITIZE _Pragma (JUCE_TO_STRING (clang attribute pop))
++#else
++    #define JUCE_BEGIN_NO_SANITIZE(warnings)
++    #define JUCE_END_NO_SANITIZE
++#endif
++
++#undef JUCE_SANITIZER_ATTRIBUTE_MINIMUM_CLANG_VERSION
+diff -ru -x '*.o' -x 'build*' -x CMakeCache.txt -x CMakeFiles juce/modules/juce_graphics/image_formats/juce_JPEGLoader.cpp juce_w/modules/juce_graphics/image_formats/juce_JPEGLoader.cpp
+--- juce/modules/juce_graphics/image_formats/juce_JPEGLoader.cpp	2026-12-14 09:22:32.630308108 +0100
++++ juce_w/modules/juce_graphics/image_formats/juce_JPEGLoader.cpp	2026-12-14 22:32:44.815616253 +0100
+@@ -1,456 +1,456 @@
+-/*
+-  ==============================================================================
+-
+-   This file is part of the JUCE framework.
+-   Copyright (c) Raw Material Software Limited
+-
+-   JUCE is an open source framework subject to commercial or open source
+-   licensing.
+-
+-   By downloading, installing, or using the JUCE framework, or combining the
+-   JUCE framework with any other source code, object code, content or any other
+-   copyrightable work, you agree to the terms of the JUCE End User Licence
+-   Agreement, and all incorporated terms including the JUCE Privacy Policy and
+-   the JUCE Website Terms of Service, as applicable, which will bind you. If you
+-   do not agree to the terms of these agreements, we will not license the JUCE
+-   framework to you, and you must discontinue the installation or download
+-   process and cease use of the JUCE framework.
+-
+-   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
+-   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
+-   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
+-
+-   Or:
+-
+-   You may also use this code under the terms of the AGPLv3:
+-   https://www.gnu.org/licenses/agpl-3.0.en.html
+-
+-   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
+-   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
+-   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
+-
+-  ==============================================================================
+-*/
+-
+-namespace juce
+-{
+-
+-JUCE_BEGIN_IGNORE_WARNINGS_MSVC (4365 6240 6326 6386 6385 28182 28183 6387 6011 6001)
+-
+-namespace jpeglibNamespace
+-{
+-#if JUCE_INCLUDE_JPEGLIB_CODE || ! defined (JUCE_INCLUDE_JPEGLIB_CODE)
+-     JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wconversion",
+-                                          "-Wdeprecated-register",
+-                                          "-Wdeprecated-declarations",
+-                                          "-Wsign-conversion",
+-                                          "-Wcast-align",
+-                                          "-Wswitch-enum",
+-                                          "-Wswitch-default",
+-                                          "-Wimplicit-fallthrough",
+-                                          "-Wzero-as-null-pointer-constant",
+-                                          "-Wshift-negative-value",
+-                                          "-Wcomma")
+-
+-    #define JPEG_INTERNALS
+-    #undef FAR
+-    #include "jpglib/jpeglib.h"
+-
+-    #include "jpglib/jcapimin.c"
+-    #include "jpglib/jcapistd.c"
+-    #include "jpglib/jccoefct.c"
+-    #include "jpglib/jccolor.c"
+-    #undef FIX
+-    #include "jpglib/jcdctmgr.c"
+-    #undef CONST_BITS
+-    #include "jpglib/jchuff.c"
+-    #undef emit_byte
+-    #include "jpglib/jcinit.c"
+-    #include "jpglib/jcmainct.c"
+-    #include "jpglib/jcmarker.c"
+-    #include "jpglib/jcmaster.c"
+-    #include "jpglib/jcomapi.c"
+-    #include "jpglib/jcparam.c"
+-    #include "jpglib/jcphuff.c"
+-    #include "jpglib/jcprepct.c"
+-    #include "jpglib/jcsample.c"
+-    #include "jpglib/jctrans.c"
+-    #include "jpglib/jdapistd.c"
+-    #include "jpglib/jdapimin.c"
+-    #include "jpglib/jdatasrc.c"
+-    #include "jpglib/jdcoefct.c"
+-    #undef FIX
+-    #include "jpglib/jdcolor.c"
+-    #undef FIX
+-    #include "jpglib/jddctmgr.c"
+-    #undef CONST_BITS
+-    #undef ASSIGN_STATE
+-    #include "jpglib/jdhuff.c"
+-    #include "jpglib/jdinput.c"
+-    #include "jpglib/jdmainct.c"
+-    #include "jpglib/jdmarker.c"
+-    #include "jpglib/jdmaster.c"
+-    #undef FIX
+-    #include "jpglib/jdmerge.c"
+-    #undef ASSIGN_STATE
+-    #include "jpglib/jdphuff.c"
+-    #include "jpglib/jdpostct.c"
+-    #undef FIX
+-    #include "jpglib/jdsample.c"
+-    #include "jpglib/jdtrans.c"
+-    #include "jpglib/jfdctflt.c"
+-    #include "jpglib/jfdctint.c"
+-    #undef CONST_BITS
+-    #undef MULTIPLY
+-    #undef FIX_0_541196100
+-    #include "jpglib/jfdctfst.c"
+-    #undef FIX_0_541196100
+-    #include "jpglib/jidctflt.c"
+-    #undef CONST_BITS
+-    #undef FIX_1_847759065
+-    #undef MULTIPLY
+-    #undef DEQUANTIZE
+-    #undef DESCALE
+-    #include "jpglib/jidctfst.c"
+-    #undef CONST_BITS
+-    #undef FIX_1_847759065
+-    #undef MULTIPLY
+-    #undef DEQUANTIZE
+-    #include "jpglib/jidctint.c"
+-    #include "jpglib/jidctred.c"
+-    #include "jpglib/jmemmgr.c"
+-    #include "jpglib/jmemnobs.c"
+-    #include "jpglib/jquant1.c"
+-    #include "jpglib/jquant2.c"
+-    #include "jpglib/jutils.c"
+-    #include "jpglib/transupp.c"
+-
+-    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+-#else
+-    #define JPEG_INTERNALS
+-    #undef FAR
+-    #include <jpeglib.h>
+-#endif
+-}
+-
+-#undef max
+-#undef min
+-
+-JUCE_END_IGNORE_WARNINGS_MSVC
+-
+-//==============================================================================
+-namespace JPEGHelpers
+-{
+-    using namespace jpeglibNamespace;
+-
+-   #if ! (JUCE_WINDOWS && (JUCE_MSVC || JUCE_CLANG))
+-    using jpeglibNamespace::boolean;
+-   #endif
+-
+-    static void fatalErrorHandler (j_common_ptr p)          { *((bool*) (p->client_data)) = true; }
+-    static void silentErrorCallback1 (j_common_ptr)         {}
+-    static void silentErrorCallback2 (j_common_ptr, int)    {}
+-    static void silentErrorCallback3 (j_common_ptr, char*)  {}
+-
+-    static void setupSilentErrorHandler (struct jpeg_error_mgr& err)
+-    {
+-        zerostruct (err);
+-
+-        err.error_exit      = fatalErrorHandler;
+-        err.emit_message    = silentErrorCallback2;
+-        err.output_message  = silentErrorCallback1;
+-        err.format_message  = silentErrorCallback3;
+-        err.reset_error_mgr = silentErrorCallback1;
+-    }
+-
+-    //==============================================================================
+-   #if ! JUCE_USING_COREIMAGE_LOADER
+-    static void dummyCallback1 (j_decompress_ptr) {}
+-
+-    static void jpegSkip (j_decompress_ptr decompStruct, long num)
+-    {
+-        decompStruct->src->next_input_byte += num;
+-
+-        num = jmin (num, (long) decompStruct->src->bytes_in_buffer);
+-        decompStruct->src->bytes_in_buffer -= (size_t) num;
+-    }
+-
+-    static boolean jpegFill (j_decompress_ptr)
+-    {
+-        return 0;
+-    }
+-   #endif
+-
+-    //==============================================================================
+-    const int jpegBufferSize = 512;
+-
+-    struct JuceJpegDest final : public jpeg_destination_mgr
+-    {
+-        OutputStream* output;
+-        char* buffer;
+-    };
+-
+-    static void jpegWriteInit (j_compress_ptr) {}
+-
+-    static void jpegWriteTerminate (j_compress_ptr cinfo)
+-    {
+-        JuceJpegDest* const dest = static_cast<JuceJpegDest*> (cinfo->dest);
+-
+-        const size_t numToWrite = jpegBufferSize - dest->free_in_buffer;
+-        dest->output->write (dest->buffer, numToWrite);
+-    }
+-
+-    static boolean jpegWriteFlush (j_compress_ptr cinfo)
+-    {
+-        JuceJpegDest* const dest = static_cast<JuceJpegDest*> (cinfo->dest);
+-
+-        const int numToWrite = jpegBufferSize;
+-
+-        dest->next_output_byte = reinterpret_cast<JOCTET*> (dest->buffer);
+-        dest->free_in_buffer = jpegBufferSize;
+-
+-        return (boolean) dest->output->write (dest->buffer, (size_t) numToWrite);
+-    }
+-}
+-
+-//==============================================================================
+-JPEGImageFormat::JPEGImageFormat()
+-    : quality (-1.0f)
+-{
+-}
+-
+-JPEGImageFormat::~JPEGImageFormat() {}
+-
+-void JPEGImageFormat::setQuality (const float newQuality)
+-{
+-    quality = newQuality;
+-}
+-
+-String JPEGImageFormat::getFormatName()                   { return "JPEG"; }
+-bool JPEGImageFormat::usesFileExtension (const File& f)   { return f.hasFileExtension ("jpeg;jpg"); }
+-
+-bool JPEGImageFormat::canUnderstand (InputStream& in)
+-{
+-    const int bytesNeeded = 24;
+-    uint8 header [bytesNeeded];
+-
+-    if (in.read (header, bytesNeeded) == bytesNeeded
+-            && header[0] == 0xff
+-            && header[1] == 0xd8
+-            && header[2] == 0xff)
+-        return true;
+-
+-   #if JUCE_USING_COREIMAGE_LOADER
+-    return header[20] == 'j'
+-        && header[21] == 'p'
+-        && header[22] == '2'
+-        && header[23] == ' ';
+-   #endif
+-
+-    return false;
+-}
+-
+-#if JUCE_USING_COREIMAGE_LOADER
+- Image juce_loadWithCoreImage (InputStream& input);
+-#endif
+-
+-Image JPEGImageFormat::decodeImage (InputStream& in)
+-{
+-   #if JUCE_USING_COREIMAGE_LOADER
+-    return juce_loadWithCoreImage (in);
+-   #else
+-    using namespace jpeglibNamespace;
+-    using namespace JPEGHelpers;
+-
+-    MemoryOutputStream mb;
+-    mb << in;
+-
+-    Image image;
+-
+-    if (mb.getDataSize() > 16)
+-    {
+-        struct jpeg_decompress_struct jpegDecompStruct;
+-
+-        struct jpeg_error_mgr jerr;
+-        setupSilentErrorHandler (jerr);
+-        jpegDecompStruct.err = &jerr;
+-
+-        jpeg_create_decompress (&jpegDecompStruct);
+-
+-        jpegDecompStruct.src = (jpeg_source_mgr*)(jpegDecompStruct.mem->alloc_small)
+-            ((j_common_ptr)(&jpegDecompStruct), JPOOL_PERMANENT, sizeof (jpeg_source_mgr));
+-
+-        bool hasFailed = false;
+-        jpegDecompStruct.client_data = &hasFailed;
+-
+-        jpegDecompStruct.src->init_source       = dummyCallback1;
+-        jpegDecompStruct.src->fill_input_buffer = jpegFill;
+-        jpegDecompStruct.src->skip_input_data   = jpegSkip;
+-        jpegDecompStruct.src->resync_to_restart = jpeg_resync_to_restart;
+-        jpegDecompStruct.src->term_source       = dummyCallback1;
+-
+-        jpegDecompStruct.src->next_input_byte   = static_cast<const unsigned char*> (mb.getData());
+-        jpegDecompStruct.src->bytes_in_buffer   = mb.getDataSize();
+-
+-        jpeg_read_header (&jpegDecompStruct, TRUE);
+-
+-        if (! hasFailed)
+-        {
+-            jpeg_calc_output_dimensions (&jpegDecompStruct);
+-
+-            if (! hasFailed)
+-            {
+-                const int width  = (int) jpegDecompStruct.output_width;
+-                const int height = (int) jpegDecompStruct.output_height;
+-
+-                jpegDecompStruct.out_color_space = JCS_RGB;
+-
+-                JSAMPARRAY buffer
+-                    = (*jpegDecompStruct.mem->alloc_sarray) ((j_common_ptr) &jpegDecompStruct,
+-                                                             JPOOL_IMAGE,
+-                                                             (JDIMENSION) width * 3, 1);
+-
+-                if (jpeg_start_decompress (&jpegDecompStruct) && ! hasFailed)
+-                {
+-                    image = Image (Image::RGB, width, height, false);
+-                    image.getProperties()->set ("originalImageHadAlpha", false);
+-                    const bool hasAlphaChan = image.hasAlphaChannel(); // (the native image creator may not give back what we expect)
+-
+-                    const Image::BitmapData destData (image, Image::BitmapData::writeOnly);
+-
+-                    for (int y = 0; y < height; ++y)
+-                    {
+-                        jpeg_read_scanlines (&jpegDecompStruct, buffer, 1);
+-
+-                        if (hasFailed)
+-                            break;
+-
+-                        const uint8* src = *buffer;
+-                        uint8* dest = destData.getLinePointer (y);
+-
+-                        if (hasAlphaChan)
+-                        {
+-                            for (int i = width; --i >= 0;)
+-                            {
+-                                ((PixelARGB*) dest)->setARGB (0xff, src[0], src[1], src[2]);
+-                                ((PixelARGB*) dest)->premultiply();
+-                                dest += destData.pixelStride;
+-                                src += 3;
+-                            }
+-                        }
+-                        else
+-                        {
+-                            for (int i = width; --i >= 0;)
+-                            {
+-                                ((PixelRGB*) dest)->setARGB (0xff, src[0], src[1], src[2]);
+-                                dest += destData.pixelStride;
+-                                src += 3;
+-                            }
+-                        }
+-                    }
+-
+-                    if (! hasFailed)
+-                        jpeg_finish_decompress (&jpegDecompStruct);
+-
+-                    in.setPosition (((char*) jpegDecompStruct.src->next_input_byte) - (char*) mb.getData());
+-                }
+-            }
+-        }
+-
+-        jpeg_destroy_decompress (&jpegDecompStruct);
+-    }
+-
+-    return image;
+-   #endif
+-}
+-
+-bool JPEGImageFormat::writeImageToStream (const Image& image, OutputStream& out)
+-{
+-    using namespace jpeglibNamespace;
+-    using namespace JPEGHelpers;
+-
+-    jpeg_compress_struct jpegCompStruct;
+-    zerostruct (jpegCompStruct);
+-    jpeg_create_compress (&jpegCompStruct);
+-
+-    struct jpeg_error_mgr jerr;
+-    setupSilentErrorHandler (jerr);
+-    jpegCompStruct.err = &jerr;
+-
+-    JuceJpegDest dest;
+-    jpegCompStruct.dest = &dest;
+-
+-    dest.output = &out;
+-    HeapBlock<char> tempBuffer (jpegBufferSize);
+-    dest.buffer = tempBuffer;
+-    dest.next_output_byte = (JOCTET*) dest.buffer;
+-    dest.free_in_buffer = jpegBufferSize;
+-    dest.init_destination = jpegWriteInit;
+-    dest.empty_output_buffer = jpegWriteFlush;
+-    dest.term_destination = jpegWriteTerminate;
+-
+-    jpegCompStruct.image_width  = (JDIMENSION) image.getWidth();
+-    jpegCompStruct.image_height = (JDIMENSION) image.getHeight();
+-    jpegCompStruct.input_components = 3;
+-    jpegCompStruct.in_color_space = JCS_RGB;
+-    jpegCompStruct.write_JFIF_header = 1;
+-
+-    jpegCompStruct.X_density = 72;
+-    jpegCompStruct.Y_density = 72;
+-
+-    jpeg_set_defaults (&jpegCompStruct);
+-
+-    jpegCompStruct.dct_method = JDCT_FLOAT;
+-    jpegCompStruct.optimize_coding = 1;
+-
+-    if (quality < 0.0f)
+-        quality = 0.85f;
+-
+-    jpeg_set_quality (&jpegCompStruct, jlimit (0, 100, roundToInt (quality * 100.0f)), TRUE);
+-
+-    jpeg_start_compress (&jpegCompStruct, TRUE);
+-
+-    const int strideBytes = (int) (jpegCompStruct.image_width * (unsigned int) jpegCompStruct.input_components);
+-
+-    JSAMPARRAY buffer = (*jpegCompStruct.mem->alloc_sarray) ((j_common_ptr) &jpegCompStruct,
+-                                                             JPOOL_IMAGE, (JDIMENSION) strideBytes, 1);
+-
+-    const Image::BitmapData srcData (image, Image::BitmapData::readOnly);
+-
+-    while (jpegCompStruct.next_scanline < jpegCompStruct.image_height)
+-    {
+-        uint8* dst = *buffer;
+-
+-        if (srcData.pixelFormat == Image::RGB)
+-        {
+-            const uint8* src = srcData.getLinePointer ((int) jpegCompStruct.next_scanline);
+-
+-            for (int i = srcData.width; --i >= 0;)
+-            {
+-                *dst++ = ((const PixelRGB*) src)->getRed();
+-                *dst++ = ((const PixelRGB*) src)->getGreen();
+-                *dst++ = ((const PixelRGB*) src)->getBlue();
+-                src += srcData.pixelStride;
+-            }
+-        }
+-        else
+-        {
+-            for (int x = 0; x < srcData.width; ++x)
+-            {
+-                const Colour pixel (srcData.getPixelColour (x, (int) jpegCompStruct.next_scanline));
+-                *dst++ = pixel.getRed();
+-                *dst++ = pixel.getGreen();
+-                *dst++ = pixel.getBlue();
+-            }
+-        }
+-
+-        jpeg_write_scanlines (&jpegCompStruct, buffer, 1);
+-    }
+-
+-    jpeg_finish_compress (&jpegCompStruct);
+-    jpeg_destroy_compress (&jpegCompStruct);
+-
+-    return true;
+-}
+-
+-} // namespace juce
++/*
++  ==============================================================================
++
++   This file is part of the JUCE framework.
++   Copyright (c) Raw Material Software Limited
++
++   JUCE is an open source framework subject to commercial or open source
++   licensing.
++
++   By downloading, installing, or using the JUCE framework, or combining the
++   JUCE framework with any other source code, object code, content or any other
++   copyrightable work, you agree to the terms of the JUCE End User Licence
++   Agreement, and all incorporated terms including the JUCE Privacy Policy and
++   the JUCE Website Terms of Service, as applicable, which will bind you. If you
++   do not agree to the terms of these agreements, we will not license the JUCE
++   framework to you, and you must discontinue the installation or download
++   process and cease use of the JUCE framework.
++
++   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
++   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
++   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
++
++   Or:
++
++   You may also use this code under the terms of the AGPLv3:
++   https://www.gnu.org/licenses/agpl-3.0.en.html
++
++   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
++   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
++   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
++
++  ==============================================================================
++*/
++
++namespace juce
++{
++
++JUCE_BEGIN_IGNORE_WARNINGS_MSVC (4365 6240 6326 6386 6385 28182 28183 6387 6011 6001)
++
++namespace jpeglibNamespace
++{
++#if JUCE_INCLUDE_JPEGLIB_CODE || ! defined (JUCE_INCLUDE_JPEGLIB_CODE)
++     JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wconversion",
++                                          "-Wdeprecated-register",
++                                          "-Wdeprecated-declarations",
++                                          "-Wsign-conversion",
++                                          "-Wcast-align",
++                                          "-Wswitch-enum",
++                                          "-Wswitch-default",
++                                          "-Wimplicit-fallthrough",
++                                          "-Wzero-as-null-pointer-constant",
++                                          "-Wshift-negative-value",
++                                          "-Wcomma")
++
++    #define JPEG_INTERNALS
++    #undef FAR
++    #include "jpglib/jpeglib.h"
++
++    #include "jpglib/jcapimin.c"
++    #include "jpglib/jcapistd.c"
++    #include "jpglib/jccoefct.c"
++    #include "jpglib/jccolor.c"
++    #undef FIX
++    #include "jpglib/jcdctmgr.c"
++    #undef CONST_BITS
++    #include "jpglib/jchuff.c"
++    #undef emit_byte
++    #include "jpglib/jcinit.c"
++    #include "jpglib/jcmainct.c"
++    #include "jpglib/jcmarker.c"
++    #include "jpglib/jcmaster.c"
++    #include "jpglib/jcomapi.c"
++    #include "jpglib/jcparam.c"
++    #include "jpglib/jcphuff.c"
++    #include "jpglib/jcprepct.c"
++    #include "jpglib/jcsample.c"
++    #include "jpglib/jctrans.c"
++    #include "jpglib/jdapistd.c"
++    #include "jpglib/jdapimin.c"
++    #include "jpglib/jdatasrc.c"
++    #include "jpglib/jdcoefct.c"
++    #undef FIX
++    #include "jpglib/jdcolor.c"
++    #undef FIX
++    #include "jpglib/jddctmgr.c"
++    #undef CONST_BITS
++    #undef ASSIGN_STATE
++    #include "jpglib/jdhuff.c"
++    #include "jpglib/jdinput.c"
++    #include "jpglib/jdmainct.c"
++    #include "jpglib/jdmarker.c"
++    #include "jpglib/jdmaster.c"
++    #undef FIX
++    #include "jpglib/jdmerge.c"
++    #undef ASSIGN_STATE
++    #include "jpglib/jdphuff.c"
++    #include "jpglib/jdpostct.c"
++    #undef FIX
++    #include "jpglib/jdsample.c"
++    #include "jpglib/jdtrans.c"
++    #include "jpglib/jfdctflt.c"
++    #include "jpglib/jfdctint.c"
++    #undef CONST_BITS
++    #undef MULTIPLY
++    #undef FIX_0_541196100
++    #include "jpglib/jfdctfst.c"
++    #undef FIX_0_541196100
++    #include "jpglib/jidctflt.c"
++    #undef CONST_BITS
++    #undef FIX_1_847759065
++    #undef MULTIPLY
++    #undef DEQUANTIZE
++    #undef DESCALE
++    #include "jpglib/jidctfst.c"
++    #undef CONST_BITS
++    #undef FIX_1_847759065
++    #undef MULTIPLY
++    #undef DEQUANTIZE
++    #include "jpglib/jidctint.c"
++    #include "jpglib/jidctred.c"
++    #include "jpglib/jmemmgr.c"
++    #include "jpglib/jmemnobs.c"
++    #include "jpglib/jquant1.c"
++    #include "jpglib/jquant2.c"
++    #include "jpglib/jutils.c"
++    #include "jpglib/transupp.c"
++
++    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
++#else
++    #define JPEG_INTERNALS
++    #undef FAR
++    #include <jpeglib.h>
++#endif
++}
++
++#undef max
++#undef min
++
++JUCE_END_IGNORE_WARNINGS_MSVC
++
++//==============================================================================
++namespace JPEGHelpers
++{
++    using namespace jpeglibNamespace;
++
++   #if ! JUCE_WINDOWS
++    using jpeglibNamespace::boolean;
++   #endif
++
++    static void fatalErrorHandler (j_common_ptr p)          { *((bool*) (p->client_data)) = true; }
++    static void silentErrorCallback1 (j_common_ptr)         {}
++    static void silentErrorCallback2 (j_common_ptr, int)    {}
++    static void silentErrorCallback3 (j_common_ptr, char*)  {}
++
++    static void setupSilentErrorHandler (struct jpeg_error_mgr& err)
++    {
++        zerostruct (err);
++
++        err.error_exit      = fatalErrorHandler;
++        err.emit_message    = silentErrorCallback2;
++        err.output_message  = silentErrorCallback1;
++        err.format_message  = silentErrorCallback3;
++        err.reset_error_mgr = silentErrorCallback1;
++    }
++
++    //==============================================================================
++   #if ! JUCE_USING_COREIMAGE_LOADER
++    static void dummyCallback1 (j_decompress_ptr) {}
++
++    static void jpegSkip (j_decompress_ptr decompStruct, long num)
++    {
++        decompStruct->src->next_input_byte += num;
++
++        num = jmin (num, (long) decompStruct->src->bytes_in_buffer);
++        decompStruct->src->bytes_in_buffer -= (size_t) num;
++    }
++
++    static boolean jpegFill (j_decompress_ptr)
++    {
++        return 0;
++    }
++   #endif
++
++    //==============================================================================
++    const int jpegBufferSize = 512;
++
++    struct JuceJpegDest final : public jpeg_destination_mgr
++    {
++        OutputStream* output;
++        char* buffer;
++    };
++
++    static void jpegWriteInit (j_compress_ptr) {}
++
++    static void jpegWriteTerminate (j_compress_ptr cinfo)
++    {
++        JuceJpegDest* const dest = static_cast<JuceJpegDest*> (cinfo->dest);
++
++        const size_t numToWrite = jpegBufferSize - dest->free_in_buffer;
++        dest->output->write (dest->buffer, numToWrite);
++    }
++
++    static boolean jpegWriteFlush (j_compress_ptr cinfo)
++    {
++        JuceJpegDest* const dest = static_cast<JuceJpegDest*> (cinfo->dest);
++
++        const int numToWrite = jpegBufferSize;
++
++        dest->next_output_byte = reinterpret_cast<JOCTET*> (dest->buffer);
++        dest->free_in_buffer = jpegBufferSize;
++
++        return (boolean) dest->output->write (dest->buffer, (size_t) numToWrite);
++    }
++}
++
++//==============================================================================
++JPEGImageFormat::JPEGImageFormat()
++    : quality (-1.0f)
++{
++}
++
++JPEGImageFormat::~JPEGImageFormat() {}
++
++void JPEGImageFormat::setQuality (const float newQuality)
++{
++    quality = newQuality;
++}
++
++String JPEGImageFormat::getFormatName()                   { return "JPEG"; }
++bool JPEGImageFormat::usesFileExtension (const File& f)   { return f.hasFileExtension ("jpeg;jpg"); }
++
++bool JPEGImageFormat::canUnderstand (InputStream& in)
++{
++    const int bytesNeeded = 24;
++    uint8 header [bytesNeeded];
++
++    if (in.read (header, bytesNeeded) == bytesNeeded
++            && header[0] == 0xff
++            && header[1] == 0xd8
++            && header[2] == 0xff)
++        return true;
++
++   #if JUCE_USING_COREIMAGE_LOADER
++    return header[20] == 'j'
++        && header[21] == 'p'
++        && header[22] == '2'
++        && header[23] == ' ';
++   #endif
++
++    return false;
++}
++
++#if JUCE_USING_COREIMAGE_LOADER
++ Image juce_loadWithCoreImage (InputStream& input);
++#endif
++
++Image JPEGImageFormat::decodeImage (InputStream& in)
++{
++   #if JUCE_USING_COREIMAGE_LOADER
++    return juce_loadWithCoreImage (in);
++   #else
++    using namespace jpeglibNamespace;
++    using namespace JPEGHelpers;
++
++    MemoryOutputStream mb;
++    mb << in;
++
++    Image image;
++
++    if (mb.getDataSize() > 16)
++    {
++        struct jpeg_decompress_struct jpegDecompStruct;
++
++        struct jpeg_error_mgr jerr;
++        setupSilentErrorHandler (jerr);
++        jpegDecompStruct.err = &jerr;
++
++        jpeg_create_decompress (&jpegDecompStruct);
++
++        jpegDecompStruct.src = (jpeg_source_mgr*)(jpegDecompStruct.mem->alloc_small)
++            ((j_common_ptr)(&jpegDecompStruct), JPOOL_PERMANENT, sizeof (jpeg_source_mgr));
++
++        bool hasFailed = false;
++        jpegDecompStruct.client_data = &hasFailed;
++
++        jpegDecompStruct.src->init_source       = dummyCallback1;
++        jpegDecompStruct.src->fill_input_buffer = jpegFill;
++        jpegDecompStruct.src->skip_input_data   = jpegSkip;
++        jpegDecompStruct.src->resync_to_restart = jpeg_resync_to_restart;
++        jpegDecompStruct.src->term_source       = dummyCallback1;
++
++        jpegDecompStruct.src->next_input_byte   = static_cast<const unsigned char*> (mb.getData());
++        jpegDecompStruct.src->bytes_in_buffer   = mb.getDataSize();
++
++        jpeg_read_header (&jpegDecompStruct, TRUE);
++
++        if (! hasFailed)
++        {
++            jpeg_calc_output_dimensions (&jpegDecompStruct);
++
++            if (! hasFailed)
++            {
++                const int width  = (int) jpegDecompStruct.output_width;
++                const int height = (int) jpegDecompStruct.output_height;
++
++                jpegDecompStruct.out_color_space = JCS_RGB;
++
++                JSAMPARRAY buffer
++                    = (*jpegDecompStruct.mem->alloc_sarray) ((j_common_ptr) &jpegDecompStruct,
++                                                             JPOOL_IMAGE,
++                                                             (JDIMENSION) width * 3, 1);
++
++                if (jpeg_start_decompress (&jpegDecompStruct) && ! hasFailed)
++                {
++                    image = Image (Image::RGB, width, height, false);
++                    image.getProperties()->set ("originalImageHadAlpha", false);
++                    const bool hasAlphaChan = image.hasAlphaChannel(); // (the native image creator may not give back what we expect)
++
++                    const Image::BitmapData destData (image, Image::BitmapData::writeOnly);
++
++                    for (int y = 0; y < height; ++y)
++                    {
++                        jpeg_read_scanlines (&jpegDecompStruct, buffer, 1);
++
++                        if (hasFailed)
++                            break;
++
++                        const uint8* src = *buffer;
++                        uint8* dest = destData.getLinePointer (y);
++
++                        if (hasAlphaChan)
++                        {
++                            for (int i = width; --i >= 0;)
++                            {
++                                ((PixelARGB*) dest)->setARGB (0xff, src[0], src[1], src[2]);
++                                ((PixelARGB*) dest)->premultiply();
++                                dest += destData.pixelStride;
++                                src += 3;
++                            }
++                        }
++                        else
++                        {
++                            for (int i = width; --i >= 0;)
++                            {
++                                ((PixelRGB*) dest)->setARGB (0xff, src[0], src[1], src[2]);
++                                dest += destData.pixelStride;
++                                src += 3;
++                            }
++                        }
++                    }
++
++                    if (! hasFailed)
++                        jpeg_finish_decompress (&jpegDecompStruct);
++
++                    in.setPosition (((char*) jpegDecompStruct.src->next_input_byte) - (char*) mb.getData());
++                }
++            }
++        }
++
++        jpeg_destroy_decompress (&jpegDecompStruct);
++    }
++
++    return image;
++   #endif
++}
++
++bool JPEGImageFormat::writeImageToStream (const Image& image, OutputStream& out)
++{
++    using namespace jpeglibNamespace;
++    using namespace JPEGHelpers;
++
++    jpeg_compress_struct jpegCompStruct;
++    zerostruct (jpegCompStruct);
++    jpeg_create_compress (&jpegCompStruct);
++
++    struct jpeg_error_mgr jerr;
++    setupSilentErrorHandler (jerr);
++    jpegCompStruct.err = &jerr;
++
++    JuceJpegDest dest;
++    jpegCompStruct.dest = &dest;
++
++    dest.output = &out;
++    HeapBlock<char> tempBuffer (jpegBufferSize);
++    dest.buffer = tempBuffer;
++    dest.next_output_byte = (JOCTET*) dest.buffer;
++    dest.free_in_buffer = jpegBufferSize;
++    dest.init_destination = jpegWriteInit;
++    dest.empty_output_buffer = jpegWriteFlush;
++    dest.term_destination = jpegWriteTerminate;
++
++    jpegCompStruct.image_width  = (JDIMENSION) image.getWidth();
++    jpegCompStruct.image_height = (JDIMENSION) image.getHeight();
++    jpegCompStruct.input_components = 3;
++    jpegCompStruct.in_color_space = JCS_RGB;
++    jpegCompStruct.write_JFIF_header = 1;
++
++    jpegCompStruct.X_density = 72;
++    jpegCompStruct.Y_density = 72;
++
++    jpeg_set_defaults (&jpegCompStruct);
++
++    jpegCompStruct.dct_method = JDCT_FLOAT;
++    jpegCompStruct.optimize_coding = 1;
++
++    if (quality < 0.0f)
++        quality = 0.85f;
++
++    jpeg_set_quality (&jpegCompStruct, jlimit (0, 100, roundToInt (quality * 100.0f)), TRUE);
++
++    jpeg_start_compress (&jpegCompStruct, TRUE);
++
++    const int strideBytes = (int) (jpegCompStruct.image_width * (unsigned int) jpegCompStruct.input_components);
++
++    JSAMPARRAY buffer = (*jpegCompStruct.mem->alloc_sarray) ((j_common_ptr) &jpegCompStruct,
++                                                             JPOOL_IMAGE, (JDIMENSION) strideBytes, 1);
++
++    const Image::BitmapData srcData (image, Image::BitmapData::readOnly);
++
++    while (jpegCompStruct.next_scanline < jpegCompStruct.image_height)
++    {
++        uint8* dst = *buffer;
++
++        if (srcData.pixelFormat == Image::RGB)
++        {
++            const uint8* src = srcData.getLinePointer ((int) jpegCompStruct.next_scanline);
++
++            for (int i = srcData.width; --i >= 0;)
++            {
++                *dst++ = ((const PixelRGB*) src)->getRed();
++                *dst++ = ((const PixelRGB*) src)->getGreen();
++                *dst++ = ((const PixelRGB*) src)->getBlue();
++                src += srcData.pixelStride;
++            }
++        }
++        else
++        {
++            for (int x = 0; x < srcData.width; ++x)
++            {
++                const Colour pixel (srcData.getPixelColour (x, (int) jpegCompStruct.next_scanline));
++                *dst++ = pixel.getRed();
++                *dst++ = pixel.getGreen();
++                *dst++ = pixel.getBlue();
++            }
++        }
++
++        jpeg_write_scanlines (&jpegCompStruct, buffer, 1);
++    }
++
++    jpeg_finish_compress (&jpegCompStruct);
++    jpeg_destroy_compress (&jpegCompStruct);
++
++    return true;
++}
++
++} // namespace juce
+diff -ru -x '*.o' -x 'build*' -x CMakeCache.txt -x CMakeFiles juce/modules/juce_graphics/native/juce_Direct2DGraphicsContext_windows.cpp juce_w/modules/juce_graphics/native/juce_Direct2DGraphicsContext_windows.cpp
+--- juce/modules/juce_graphics/native/juce_Direct2DGraphicsContext_windows.cpp	2026-12-14 09:22:32.640147275 +0100
++++ juce_w/modules/juce_graphics/native/juce_Direct2DGraphicsContext_windows.cpp	2026-12-14 22:33:05.541333286 +0100
+@@ -1722,7 +1722,7 @@
+ 
+         ComSmartPtr<IDWriteColorGlyphRunEnumerator1> enumerator;
+ 
+-        constexpr auto formats = DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE
++        const auto formats = DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE
+                                | DWRITE_GLYPH_IMAGE_FORMATS_CFF
+                                | DWRITE_GLYPH_IMAGE_FORMATS_COLR
+                                | DWRITE_GLYPH_IMAGE_FORMATS_PNG
+diff -ru -x '*.o' -x 'build*' -x CMakeCache.txt -x CMakeFiles juce/modules/juce_graphics/native/juce_Direct2DResources_windows.cpp juce_w/modules/juce_graphics/native/juce_Direct2DResources_windows.cpp
+--- juce/modules/juce_graphics/native/juce_Direct2DResources_windows.cpp	2026-12-14 09:22:32.640147275 +0100
++++ juce_w/modules/juce_graphics/native/juce_Direct2DResources_windows.cpp	2026-12-14 22:35:18.848007147 +0100
+@@ -267,7 +267,7 @@
+ 
+         ComSmartPtr<IDXGIDevice> device;
+         JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wlanguage-extension-token")
+-        surface->GetDevice (__uuidof (device), (void**) device.resetAndGetPointerAddress());
++        surface->GetDevice (__uuidof (IDXGIDevice), (void**) device.resetAndGetPointerAddress());
+         JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+ 
+         return findAdapter (adapters, device);
+@@ -442,7 +442,7 @@
+ 
+         ComSmartPtr<IDXGIDevice> device;
+         JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wlanguage-extension-token")
+-        chain->GetDevice (__uuidof (device), (void**) device.resetAndGetPointerAddress());
++        chain->GetDevice (__uuidof (IDXGIDevice), (void**) device.resetAndGetPointerAddress());
+         JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+ 
+         SharedResourcePointer<DirectX> directX;
+@@ -495,7 +495,7 @@
+ 
+         ComSmartPtr<IDXGISurface> surface;
+         JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wlanguage-extension-token")
+-        if (const auto hr = chain->GetBuffer (0, __uuidof (surface), reinterpret_cast<void**> (surface.resetAndGetPointerAddress())); FAILED (hr))
++        if (const auto hr = chain->GetBuffer (0, __uuidof (IDXGISurface), reinterpret_cast<void**> (surface.resetAndGetPointerAddress())); FAILED (hr))
+             return nullptr;
+         JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+ 
+diff -ru -x '*.o' -x 'build*' -x CMakeCache.txt -x CMakeFiles juce/modules/juce_gui_basics/native/accessibility/juce_UIATextProvider_windows.h juce_w/modules/juce_gui_basics/native/accessibility/juce_UIATextProvider_windows.h
+--- juce/modules/juce_gui_basics/native/accessibility/juce_UIATextProvider_windows.h	2026-12-14 09:22:32.653627157 +0100
++++ juce_w/modules/juce_gui_basics/native/accessibility/juce_UIATextProvider_windows.h	2026-12-14 22:33:11.204467113 +0100
+@@ -1,626 +1,626 @@
+-/*
+-  ==============================================================================
+-
+-   This file is part of the JUCE framework.
+-   Copyright (c) Raw Material Software Limited
+-
+-   JUCE is an open source framework subject to commercial or open source
+-   licensing.
+-
+-   By downloading, installing, or using the JUCE framework, or combining the
+-   JUCE framework with any other source code, object code, content or any other
+-   copyrightable work, you agree to the terms of the JUCE End User Licence
+-   Agreement, and all incorporated terms including the JUCE Privacy Policy and
+-   the JUCE Website Terms of Service, as applicable, which will bind you. If you
+-   do not agree to the terms of these agreements, we will not license the JUCE
+-   framework to you, and you must discontinue the installation or download
+-   process and cease use of the JUCE framework.
+-
+-   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
+-   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
+-   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
+-
+-   Or:
+-
+-   You may also use this code under the terms of the AGPLv3:
+-   https://www.gnu.org/licenses/agpl-3.0.en.html
+-
+-   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
+-   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
+-   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
+-
+-  ==============================================================================
+-*/
+-
+-namespace juce
+-{
+-
+-//==============================================================================
+-class UIATextProvider  : public UIAProviderBase,
+-                         public ComBaseClassHelper<ITextProvider2>
+-{
+-public:
+-    using UIAProviderBase::UIAProviderBase;
+-
+-    //==============================================================================
+-    JUCE_COMRESULT QueryInterface (REFIID iid, void** result) override
+-    {
+-        JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wlanguage-extension-token")
+-
+-        if (iid == __uuidof (IUnknown) || iid == __uuidof (ITextProvider))
+-            return castToType<ITextProvider> (result);
+-
+-        if (iid == __uuidof (ITextProvider2))
+-            return castToType<ITextProvider2> (result);
+-
+-        *result = nullptr;
+-        return E_NOINTERFACE;
+-
+-        JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+-    }
+-
+-    //==============================================================================
+-    JUCE_COMRESULT get_DocumentRange (ITextRangeProvider** pRetVal) override
+-    {
+-        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-        {
+-            *pRetVal = new UIATextRangeProvider (*this, { 0, textInterface.getTotalNumCharacters() });
+-            return S_OK;
+-        });
+-    }
+-
+-    JUCE_COMRESULT get_SupportedTextSelection (SupportedTextSelection* pRetVal) override
+-    {
+-        return withCheckedComArgs (pRetVal, *this, [&]
+-        {
+-            *pRetVal = SupportedTextSelection_Single;
+-            return S_OK;
+-        });
+-    }
+-
+-    JUCE_COMRESULT GetSelection (SAFEARRAY** pRetVal) override
+-    {
+-        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-        {
+-            *pRetVal = SafeArrayCreateVector (VT_UNKNOWN, 0, 1);
+-
+-            if (pRetVal != nullptr)
+-            {
+-                auto selection = textInterface.getSelection();
+-                auto hasSelection = ! selection.isEmpty();
+-                auto cursorPos = textInterface.getTextInsertionOffset();
+-
+-                auto* rangeProvider = new UIATextRangeProvider (*this,
+-                                                                { hasSelection ? selection.getStart() : cursorPos,
+-                                                                  hasSelection ? selection.getEnd()   : cursorPos });
+-
+-                LONG pos = 0;
+-                auto hr = SafeArrayPutElement (*pRetVal, &pos, static_cast<IUnknown*> (rangeProvider));
+-
+-                if (FAILED (hr))
+-                    return E_FAIL;
+-
+-                rangeProvider->Release();
+-            }
+-
+-            return S_OK;
+-        });
+-    }
+-
+-    JUCE_COMRESULT GetVisibleRanges (SAFEARRAY** pRetVal) override
+-    {
+-        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-        {
+-            *pRetVal = SafeArrayCreateVector (VT_UNKNOWN, 0, 1);
+-
+-            if (pRetVal != nullptr)
+-            {
+-                auto* rangeProvider = new UIATextRangeProvider (*this, { 0, textInterface.getTotalNumCharacters() });
+-
+-                LONG pos = 0;
+-                auto hr = SafeArrayPutElement (*pRetVal, &pos, static_cast<IUnknown*> (rangeProvider));
+-
+-                if (FAILED (hr))
+-                    return E_FAIL;
+-
+-                rangeProvider->Release();
+-            }
+-
+-            return S_OK;
+-        });
+-    }
+-
+-    JUCE_COMRESULT RangeFromChild (IRawElementProviderSimple*, ITextRangeProvider** pRetVal) override
+-    {
+-        return withCheckedComArgs (pRetVal, *this, []
+-        {
+-            return S_OK;
+-        });
+-    }
+-
+-    JUCE_COMRESULT RangeFromPoint (UiaPoint point, ITextRangeProvider** pRetVal) override
+-    {
+-        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-        {
+-            auto offset = textInterface.getOffsetAtPoint ({ roundToInt (point.x), roundToInt (point.y) });
+-
+-            if (offset > 0)
+-                *pRetVal = new UIATextRangeProvider (*this, { offset, offset });
+-
+-            return S_OK;
+-        });
+-    }
+-
+-    //==============================================================================
+-    JUCE_COMRESULT GetCaretRange (BOOL* isActive, ITextRangeProvider** pRetVal) override
+-    {
+-        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-        {
+-            *isActive = getHandler().hasFocus (false);
+-
+-            auto cursorPos = textInterface.getTextInsertionOffset();
+-            *pRetVal = new UIATextRangeProvider (*this, { cursorPos, cursorPos });
+-
+-            return S_OK;
+-        });
+-    }
+-
+-    JUCE_COMRESULT RangeFromAnnotation (IRawElementProviderSimple*, ITextRangeProvider** pRetVal) override
+-    {
+-        return withCheckedComArgs (pRetVal, *this, []
+-        {
+-            return S_OK;
+-        });
+-    }
+-
+-private:
+-    //==============================================================================
+-    template <typename Value, typename Callback>
+-    JUCE_COMRESULT withTextInterface (Value* pRetVal, Callback&& callback) const
+-    {
+-        return withCheckedComArgs (pRetVal, *this, [&]() -> HRESULT
+-        {
+-            if (auto* textInterface = getHandler().getTextInterface())
+-                return callback (*textInterface);
+-
+-            return (HRESULT) UIA_E_NOTSUPPORTED;
+-        });
+-    }
+-
+-    //==============================================================================
+-    class UIATextRangeProvider  : public UIAProviderBase,
+-                                  public ComBaseClassHelper<ITextRangeProvider>
+-    {
+-    public:
+-        UIATextRangeProvider (UIATextProvider& textProvider, Range<int> range)
+-            : UIAProviderBase (textProvider.getHandler().getNativeImplementation()),
+-              owner (addComSmartPtrOwner (&textProvider)),
+-              selectionRange (range)
+-        {
+-        }
+-
+-        //==============================================================================
+-        Range<int> getSelectionRange() const noexcept  { return selectionRange; }
+-
+-        //==============================================================================
+-        JUCE_COMRESULT AddToSelection() override
+-        {
+-            return Select();
+-        }
+-
+-        JUCE_COMRESULT Clone (ITextRangeProvider** pRetVal) override
+-        {
+-            return withCheckedComArgs (pRetVal, *this, [&]
+-            {
+-                *pRetVal = new UIATextRangeProvider (*owner, selectionRange);
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT Compare (ITextRangeProvider* range, BOOL* pRetVal) override
+-        {
+-            return withCheckedComArgs (pRetVal, *this, [&]
+-            {
+-                *pRetVal = (selectionRange == static_cast<UIATextRangeProvider*> (range)->getSelectionRange());
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT CompareEndpoints (TextPatternRangeEndpoint endpoint,
+-                                         ITextRangeProvider* targetRange,
+-                                         TextPatternRangeEndpoint targetEndpoint,
+-                                         int* pRetVal) override
+-        {
+-            if (targetRange == nullptr)
+-                return E_INVALIDARG;
+-
+-            return withCheckedComArgs (pRetVal, *this, [&]
+-            {
+-                auto offset = (endpoint == TextPatternRangeEndpoint_Start ? selectionRange.getStart()
+-                                                                          : selectionRange.getEnd());
+-
+-                auto otherRange = static_cast<UIATextRangeProvider*> (targetRange)->getSelectionRange();
+-                auto otherOffset = (targetEndpoint == TextPatternRangeEndpoint_Start ? otherRange.getStart()
+-                                                                                     : otherRange.getEnd());
+-
+-                *pRetVal = offset - otherOffset;
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT ExpandToEnclosingUnit (TextUnit unit) override
+-        {
+-            if (! isElementValid())
+-                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
+-
+-            if (auto* textInterface = owner->getHandler().getTextInterface())
+-            {
+-                using ATH = AccessibilityTextHelpers;
+-
+-                const auto boundaryType = getBoundaryType (unit);
+-                const auto start = ATH::findTextBoundary (*textInterface,
+-                                                          selectionRange.getStart(),
+-                                                          boundaryType,
+-                                                          ATH::Direction::backwards,
+-                                                          ATH::IncludeThisBoundary::yes,
+-                                                          ATH::IncludeWhitespaceAfterWords::no);
+-
+-                const auto end = ATH::findTextBoundary (*textInterface,
+-                                                        start,
+-                                                        boundaryType,
+-                                                        ATH::Direction::forwards,
+-                                                        ATH::IncludeThisBoundary::no,
+-                                                        ATH::IncludeWhitespaceAfterWords::yes);
+-
+-                selectionRange = Range<int> (start, end);
+-
+-                return S_OK;
+-            }
+-
+-            return (HRESULT) UIA_E_NOTSUPPORTED;
+-        }
+-
+-        JUCE_COMRESULT FindAttribute (TEXTATTRIBUTEID, VARIANT, BOOL, ITextRangeProvider** pRetVal) override
+-        {
+-            return withCheckedComArgs (pRetVal, *this, []
+-            {
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT FindText (BSTR text, BOOL backward, BOOL ignoreCase,
+-                                 ITextRangeProvider** pRetVal) override
+-        {
+-            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-            {
+-                auto selectionText = textInterface.getText (selectionRange);
+-                String textToSearchFor (text);
+-
+-                auto offset = (backward ? (ignoreCase ? selectionText.lastIndexOfIgnoreCase (textToSearchFor) : selectionText.lastIndexOf (textToSearchFor))
+-                                        : (ignoreCase ? selectionText.indexOfIgnoreCase (textToSearchFor)     : selectionText.indexOf (textToSearchFor)));
+-
+-                if (offset != -1)
+-                    *pRetVal = new UIATextRangeProvider (*owner, { offset, offset + textToSearchFor.length() });
+-
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT GetAttributeValue (TEXTATTRIBUTEID attributeId, VARIANT* pRetVal) override
+-        {
+-            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-            {
+-                VariantHelpers::clear (pRetVal);
+-
+-                switch (attributeId)
+-                {
+-                    case UIA_IsReadOnlyAttributeId:
+-                    {
+-                        VariantHelpers::setBool (textInterface.isReadOnly(), pRetVal);
+-                        break;
+-                    }
+-
+-                    case UIA_CaretPositionAttributeId:
+-                    {
+-                        auto cursorPos = textInterface.getTextInsertionOffset();
+-
+-                        auto caretPos = [&]
+-                        {
+-                            if (cursorPos == 0)
+-                                return CaretPosition_BeginningOfLine;
+-
+-                            if (cursorPos == textInterface.getTotalNumCharacters())
+-                                return CaretPosition_EndOfLine;
+-
+-                            return CaretPosition_Unknown;
+-                        }();
+-
+-                        VariantHelpers::setInt (caretPos, pRetVal);
+-                        break;
+-                    }
+-                }
+-
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT GetBoundingRectangles (SAFEARRAY** pRetVal) override
+-        {
+-            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-            {
+-                auto rectangleList = textInterface.getTextBounds (selectionRange);
+-                auto numRectangles = rectangleList.getNumRectangles();
+-
+-                *pRetVal = SafeArrayCreateVector (VT_R8, 0, 4 * (ULONG) numRectangles);
+-
+-                if (*pRetVal == nullptr)
+-                    return E_FAIL;
+-
+-                if (numRectangles > 0)
+-                {
+-                    double* doubleArr = nullptr;
+-
+-                    if (FAILED (SafeArrayAccessData (*pRetVal, reinterpret_cast<void**> (&doubleArr))))
+-                    {
+-                        SafeArrayDestroy (*pRetVal);
+-                        return E_FAIL;
+-                    }
+-
+-                    for (int i = 0; i < numRectangles; ++i)
+-                    {
+-                        auto r = Desktop::getInstance().getDisplays().logicalToPhysical (rectangleList.getRectangle (i));
+-
+-                        doubleArr[i * 4]     = r.getX();
+-                        doubleArr[i * 4 + 1] = r.getY();
+-                        doubleArr[i * 4 + 2] = r.getWidth();
+-                        doubleArr[i * 4 + 3] = r.getHeight();
+-                    }
+-
+-                    if (FAILED (SafeArrayUnaccessData (*pRetVal)))
+-                    {
+-                        SafeArrayDestroy (*pRetVal);
+-                        return E_FAIL;
+-                    }
+-                }
+-
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT GetChildren (SAFEARRAY** pRetVal) override
+-        {
+-            return withCheckedComArgs (pRetVal, *this, [&]
+-            {
+-                *pRetVal = SafeArrayCreateVector (VT_UNKNOWN, 0, 0);
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT GetEnclosingElement (IRawElementProviderSimple** pRetVal) override
+-        {
+-            JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wlanguage-extension-token")
+-
+-            return withCheckedComArgs (pRetVal, *this, [&]
+-            {
+-                getHandler().getNativeImplementation()->QueryInterface (IID_PPV_ARGS (pRetVal));
+-                return S_OK;
+-            });
+-
+-            JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+-        }
+-
+-        JUCE_COMRESULT GetText (int maxLength, BSTR* pRetVal) override
+-        {
+-            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-            {
+-                auto text = textInterface.getText (selectionRange);
+-
+-                if (maxLength >= 0 && text.length() > maxLength)
+-                    text = text.substring (0, maxLength);
+-
+-                *pRetVal = SysAllocString ((const OLECHAR*) text.toWideCharPointer());
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT Move (TextUnit unit, int count, int* pRetVal) override
+-        {
+-            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-            {
+-                using ATH = AccessibilityTextHelpers;
+-
+-                const auto boundaryType = getBoundaryType (unit);
+-                const auto previousUnitBoundary = ATH::findTextBoundary (textInterface,
+-                                                                         selectionRange.getStart(),
+-                                                                         boundaryType,
+-                                                                         ATH::Direction::backwards,
+-                                                                         ATH::IncludeThisBoundary::yes,
+-                                                                         ATH::IncludeWhitespaceAfterWords::no);
+-
+-                auto numMoved = 0;
+-                auto movedEndpoint = previousUnitBoundary;
+-
+-                for (; numMoved < std::abs (count); ++numMoved)
+-                {
+-                    const auto nextEndpoint = ATH::findTextBoundary (textInterface,
+-                                                                     movedEndpoint,
+-                                                                     boundaryType,
+-                                                                     count > 0 ? ATH::Direction::forwards : ATH::Direction::backwards,
+-                                                                     ATH::IncludeThisBoundary::no,
+-                                                                     count > 0 ? ATH::IncludeWhitespaceAfterWords::yes : ATH::IncludeWhitespaceAfterWords::no);
+-
+-                    if (nextEndpoint == movedEndpoint)
+-                        break;
+-
+-                    movedEndpoint = nextEndpoint;
+-                }
+-
+-                *pRetVal = numMoved;
+-
+-                ExpandToEnclosingUnit (unit);
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT MoveEndpointByRange (TextPatternRangeEndpoint endpoint,
+-                                            ITextRangeProvider* targetRange,
+-                                            TextPatternRangeEndpoint targetEndpoint) override
+-        {
+-            if (targetRange == nullptr)
+-                return E_INVALIDARG;
+-
+-            if (! isElementValid())
+-                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
+-
+-            if (owner->getHandler().getTextInterface() != nullptr)
+-            {
+-                auto otherRange = static_cast<UIATextRangeProvider*> (targetRange)->getSelectionRange();
+-                auto targetPoint = (targetEndpoint == TextPatternRangeEndpoint_Start ? otherRange.getStart()
+-                                                                                     : otherRange.getEnd());
+-
+-                setEndpointChecked (endpoint, targetPoint);
+-                return S_OK;
+-            }
+-
+-            return (HRESULT) UIA_E_NOTSUPPORTED;
+-        }
+-
+-        JUCE_COMRESULT MoveEndpointByUnit (TextPatternRangeEndpoint endpoint,
+-                                           TextUnit unit,
+-                                           int count,
+-                                           int* pRetVal) override
+-        {
+-            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
+-            {
+-                if (count == 0 || textInterface.getTotalNumCharacters() == 0)
+-                    return S_OK;
+-
+-                const auto endpointToMove = (endpoint == TextPatternRangeEndpoint_Start ? selectionRange.getStart()
+-                                                                                        : selectionRange.getEnd());
+-
+-                using ATH = AccessibilityTextHelpers;
+-
+-                const auto direction = (count > 0 ? ATH::Direction::forwards
+-                                                  : ATH::Direction::backwards);
+-
+-                const auto boundaryType = getBoundaryType (unit);
+-                auto movedEndpoint = endpointToMove;
+-
+-                int numMoved = 0;
+-                for (; numMoved < std::abs (count); ++numMoved)
+-                {
+-                    auto nextEndpoint = ATH::findTextBoundary (textInterface,
+-                                                               movedEndpoint,
+-                                                               boundaryType,
+-                                                               direction,
+-                                                               ATH::IncludeThisBoundary::no,
+-                                                               direction == ATH::Direction::forwards ? ATH::IncludeWhitespaceAfterWords::yes
+-                                                                                                     : ATH::IncludeWhitespaceAfterWords::no);
+-
+-                    if (nextEndpoint == movedEndpoint)
+-                        break;
+-
+-                    movedEndpoint = nextEndpoint;
+-                }
+-
+-                *pRetVal = numMoved;
+-
+-                setEndpointChecked (endpoint, movedEndpoint);
+-
+-                return S_OK;
+-            });
+-        }
+-
+-        JUCE_COMRESULT RemoveFromSelection() override
+-        {
+-            if (! isElementValid())
+-                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
+-
+-            if (auto* textInterface = owner->getHandler().getTextInterface())
+-            {
+-                textInterface->setSelection ({});
+-                return S_OK;
+-            }
+-
+-            return (HRESULT) UIA_E_NOTSUPPORTED;
+-        }
+-
+-        JUCE_COMRESULT ScrollIntoView (BOOL) override
+-        {
+-            if (! isElementValid())
+-                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
+-
+-            return (HRESULT) UIA_E_NOTSUPPORTED;
+-        }
+-
+-        JUCE_COMRESULT Select() override
+-        {
+-            if (! isElementValid())
+-                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
+-
+-            if (auto* textInterface = owner->getHandler().getTextInterface())
+-            {
+-                textInterface->setSelection ({});
+-                textInterface->setSelection (selectionRange);
+-
+-                return S_OK;
+-            }
+-
+-            return (HRESULT) UIA_E_NOTSUPPORTED;
+-        }
+-
+-    private:
+-        static AccessibilityTextHelpers::BoundaryType getBoundaryType (TextUnit unit)
+-        {
+-            switch (unit)
+-            {
+-                case TextUnit_Character:
+-                    return AccessibilityTextHelpers::BoundaryType::character;
+-
+-                case TextUnit_Format:
+-                case TextUnit_Word:
+-                    return AccessibilityTextHelpers::BoundaryType::word;
+-
+-                case TextUnit_Line:
+-                    return AccessibilityTextHelpers::BoundaryType::line;
+-
+-                case TextUnit_Paragraph:
+-                case TextUnit_Page:
+-                case TextUnit_Document:
+-                    return AccessibilityTextHelpers::BoundaryType::document;
+-            };
+-
+-            jassertfalse;
+-            return AccessibilityTextHelpers::BoundaryType::character;
+-        }
+-
+-        void setEndpointChecked (TextPatternRangeEndpoint endpoint, int newEndpoint)
+-        {
+-            if (endpoint == TextPatternRangeEndpoint_Start)
+-            {
+-                if (selectionRange.getEnd() < newEndpoint)
+-                    selectionRange.setEnd (newEndpoint);
+-
+-                selectionRange.setStart (newEndpoint);
+-            }
+-            else
+-            {
+-                if (selectionRange.getStart() > newEndpoint)
+-                    selectionRange.setStart (newEndpoint);
+-
+-                selectionRange.setEnd (newEndpoint);
+-            }
+-        }
+-
+-        ComSmartPtr<UIATextProvider> owner;
+-        Range<int> selectionRange;
+-
+-        //==============================================================================
+-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UIATextRangeProvider)
+-    };
+-
+-    //==============================================================================
+-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UIATextProvider)
+-};
+-
+-} // namespace juce
++/*
++  ==============================================================================
++
++   This file is part of the JUCE framework.
++   Copyright (c) Raw Material Software Limited
++
++   JUCE is an open source framework subject to commercial or open source
++   licensing.
++
++   By downloading, installing, or using the JUCE framework, or combining the
++   JUCE framework with any other source code, object code, content or any other
++   copyrightable work, you agree to the terms of the JUCE End User Licence
++   Agreement, and all incorporated terms including the JUCE Privacy Policy and
++   the JUCE Website Terms of Service, as applicable, which will bind you. If you
++   do not agree to the terms of these agreements, we will not license the JUCE
++   framework to you, and you must discontinue the installation or download
++   process and cease use of the JUCE framework.
++
++   JUCE End User Licence Agreement: https://juce.com/legal/juce-8-licence/
++   JUCE Privacy Policy: https://juce.com/juce-privacy-policy
++   JUCE Website Terms of Service: https://juce.com/juce-website-terms-of-service/
++
++   Or:
++
++   You may also use this code under the terms of the AGPLv3:
++   https://www.gnu.org/licenses/agpl-3.0.en.html
++
++   THE JUCE FRAMEWORK IS PROVIDED "AS IS" WITHOUT ANY WARRANTY, AND ALL
++   WARRANTIES, WHETHER EXPRESSED OR IMPLIED, INCLUDING WARRANTY OF
++   MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE, ARE DISCLAIMED.
++
++  ==============================================================================
++*/
++
++namespace juce
++{
++
++//==============================================================================
++class UIATextProvider  : public UIAProviderBase,
++                         public ComBaseClassHelper<ITextProvider2>
++{
++public:
++    using UIAProviderBase::UIAProviderBase;
++
++    //==============================================================================
++    JUCE_COMRESULT QueryInterface (REFIID iid, void** result) override
++    {
++        JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wlanguage-extension-token")
++
++        if (iid == __uuidof (IUnknown) || iid == __uuidof (ITextProvider))
++            return castToType<ITextProvider> (result);
++
++        if (iid == __uuidof (ITextProvider2))
++            return castToType<ITextProvider2> (result);
++
++        *result = nullptr;
++        return E_NOINTERFACE;
++
++        JUCE_END_IGNORE_WARNINGS_GCC_LIKE
++    }
++
++    //==============================================================================
++    JUCE_COMRESULT get_DocumentRange (ITextRangeProvider** pRetVal) override
++    {
++        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++        {
++            *pRetVal = new UIATextRangeProvider (*this, { 0, textInterface.getTotalNumCharacters() });
++            return S_OK;
++        });
++    }
++
++    JUCE_COMRESULT get_SupportedTextSelection (SupportedTextSelection* pRetVal) override
++    {
++        return withCheckedComArgs (pRetVal, *this, [&]
++        {
++            *pRetVal = SupportedTextSelection_Single;
++            return S_OK;
++        });
++    }
++
++    JUCE_COMRESULT GetSelection (SAFEARRAY** pRetVal) override
++    {
++        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++        {
++            *pRetVal = SafeArrayCreateVector (VT_UNKNOWN, 0, 1);
++
++            if (pRetVal != nullptr)
++            {
++                auto selection = textInterface.getSelection();
++                auto hasSelection = ! selection.isEmpty();
++                auto cursorPos = textInterface.getTextInsertionOffset();
++
++                auto* rangeProvider = new UIATextRangeProvider (*this,
++                                                                { hasSelection ? selection.getStart() : cursorPos,
++                                                                  hasSelection ? selection.getEnd()   : cursorPos });
++
++                LONG pos = 0;
++                auto hr = SafeArrayPutElement (*pRetVal, &pos, static_cast<IUnknown*> (rangeProvider));
++
++                if (FAILED (hr))
++                    return E_FAIL;
++
++                rangeProvider->Release();
++            }
++
++            return S_OK;
++        });
++    }
++
++    JUCE_COMRESULT GetVisibleRanges (SAFEARRAY** pRetVal) override
++    {
++        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++        {
++            *pRetVal = SafeArrayCreateVector (VT_UNKNOWN, 0, 1);
++
++            if (pRetVal != nullptr)
++            {
++                auto* rangeProvider = new UIATextRangeProvider (*this, { 0, textInterface.getTotalNumCharacters() });
++
++                LONG pos = 0;
++                auto hr = SafeArrayPutElement (*pRetVal, &pos, static_cast<IUnknown*> (rangeProvider));
++
++                if (FAILED (hr))
++                    return E_FAIL;
++
++                rangeProvider->Release();
++            }
++
++            return S_OK;
++        });
++    }
++
++    JUCE_COMRESULT RangeFromChild (IRawElementProviderSimple*, ITextRangeProvider** pRetVal) override
++    {
++        return withCheckedComArgs (pRetVal, *this, []
++        {
++            return S_OK;
++        });
++    }
++
++    JUCE_COMRESULT RangeFromPoint (UiaPoint point, ITextRangeProvider** pRetVal) override
++    {
++        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++        {
++            auto offset = textInterface.getOffsetAtPoint ({ roundToInt (point.x), roundToInt (point.y) });
++
++            if (offset > 0)
++                *pRetVal = new UIATextRangeProvider (*this, { offset, offset });
++
++            return S_OK;
++        });
++    }
++
++    //==============================================================================
++    JUCE_COMRESULT GetCaretRange (BOOL* isActive, ITextRangeProvider** pRetVal) override
++    {
++        return withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++        {
++            *isActive = getHandler().hasFocus (false);
++
++            auto cursorPos = textInterface.getTextInsertionOffset();
++            *pRetVal = new UIATextRangeProvider (*this, { cursorPos, cursorPos });
++
++            return S_OK;
++        });
++    }
++
++    JUCE_COMRESULT RangeFromAnnotation (IRawElementProviderSimple*, ITextRangeProvider** pRetVal) override
++    {
++        return withCheckedComArgs (pRetVal, *this, []
++        {
++            return S_OK;
++        });
++    }
++
++private:
++    //==============================================================================
++    template <typename Value, typename Callback>
++    JUCE_COMRESULT withTextInterface (Value* pRetVal, Callback&& callback) const
++    {
++        return withCheckedComArgs (pRetVal, *this, [&]() -> HRESULT
++        {
++            if (auto* textInterface = getHandler().getTextInterface())
++                return callback (*textInterface);
++
++            return (HRESULT) UIA_E_NOTSUPPORTED;
++        });
++    }
++
++    //==============================================================================
++    class UIATextRangeProvider  : public UIAProviderBase,
++                                  public ComBaseClassHelper<ITextRangeProvider>
++    {
++    public:
++        UIATextRangeProvider (UIATextProvider& textProvider, Range<int> range)
++            : UIAProviderBase (textProvider.getHandler().getNativeImplementation()),
++              owner (addComSmartPtrOwner (&textProvider)),
++              selectionRange (range)
++        {
++        }
++
++        //==============================================================================
++        Range<int> getSelectionRange() const noexcept  { return selectionRange; }
++
++        //==============================================================================
++        JUCE_COMRESULT AddToSelection() override
++        {
++            return Select();
++        }
++
++        JUCE_COMRESULT Clone (ITextRangeProvider** pRetVal) override
++        {
++            return withCheckedComArgs (pRetVal, *this, [&]
++            {
++                *pRetVal = new UIATextRangeProvider (*owner, selectionRange);
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT Compare (ITextRangeProvider* range, BOOL* pRetVal) override
++        {
++            return withCheckedComArgs (pRetVal, *this, [&]
++            {
++                *pRetVal = (selectionRange == static_cast<UIATextRangeProvider*> (range)->getSelectionRange());
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT CompareEndpoints (TextPatternRangeEndpoint endpoint,
++                                         ITextRangeProvider* targetRange,
++                                         TextPatternRangeEndpoint targetEndpoint,
++                                         int* pRetVal) override
++        {
++            if (targetRange == nullptr)
++                return E_INVALIDARG;
++
++            return withCheckedComArgs (pRetVal, *this, [&]
++            {
++                auto offset = (endpoint == TextPatternRangeEndpoint_Start ? selectionRange.getStart()
++                                                                          : selectionRange.getEnd());
++
++                auto otherRange = static_cast<UIATextRangeProvider*> (targetRange)->getSelectionRange();
++                auto otherOffset = (targetEndpoint == TextPatternRangeEndpoint_Start ? otherRange.getStart()
++                                                                                     : otherRange.getEnd());
++
++                *pRetVal = offset - otherOffset;
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT ExpandToEnclosingUnit (TextUnit unit) override
++        {
++            if (! isElementValid())
++                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
++
++            if (auto* textInterface = owner->getHandler().getTextInterface())
++            {
++                using ATH = AccessibilityTextHelpers;
++
++                const auto boundaryType = getBoundaryType (unit);
++                const auto start = ATH::findTextBoundary (*textInterface,
++                                                          selectionRange.getStart(),
++                                                          boundaryType,
++                                                          ATH::Direction::backwards,
++                                                          ATH::IncludeThisBoundary::yes,
++                                                          ATH::IncludeWhitespaceAfterWords::no);
++
++                const auto end = ATH::findTextBoundary (*textInterface,
++                                                        start,
++                                                        boundaryType,
++                                                        ATH::Direction::forwards,
++                                                        ATH::IncludeThisBoundary::no,
++                                                        ATH::IncludeWhitespaceAfterWords::yes);
++
++                selectionRange = Range<int> (start, end);
++
++                return S_OK;
++            }
++
++            return (HRESULT) UIA_E_NOTSUPPORTED;
++        }
++
++        JUCE_COMRESULT FindAttribute (TEXTATTRIBUTEID, VARIANT, BOOL, ITextRangeProvider** pRetVal) override
++        {
++            return withCheckedComArgs (pRetVal, *this, []
++            {
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT FindText (BSTR text, BOOL backward, BOOL ignoreCase,
++                                 ITextRangeProvider** pRetVal) override
++        {
++            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++            {
++                auto selectionText = textInterface.getText (selectionRange);
++                String textToSearchFor (text);
++
++                auto offset = (backward ? (ignoreCase ? selectionText.lastIndexOfIgnoreCase (textToSearchFor) : selectionText.lastIndexOf (textToSearchFor))
++                                        : (ignoreCase ? selectionText.indexOfIgnoreCase (textToSearchFor)     : selectionText.indexOf (textToSearchFor)));
++
++                if (offset != -1)
++                    *pRetVal = new UIATextRangeProvider (*owner, { offset, offset + textToSearchFor.length() });
++
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT GetAttributeValue (TEXTATTRIBUTEID attributeId, VARIANT* pRetVal) override
++        {
++            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++            {
++                VariantHelpers::clear (pRetVal);
++
++                switch (attributeId)
++                {
++                    case UIA_IsReadOnlyAttributeId:
++                    {
++                        VariantHelpers::setBool (textInterface.isReadOnly(), pRetVal);
++                        break;
++                    }
++
++                    case UIA_CaretPositionAttributeId:
++                    {
++                        auto cursorPos = textInterface.getTextInsertionOffset();
++
++                        auto caretPos = [&]
++                        {   // CaretPosition_Unknown = 0, _EndOfLine = 1, _BeginningOfLine = 2
++                            if (cursorPos == 0)
++                                return 2;
++
++                            if (cursorPos == textInterface.getTotalNumCharacters())
++                                return 1;
++
++                            return 0;
++                        }();
++
++                        VariantHelpers::setInt (caretPos, pRetVal);
++                        break;
++                    }
++                }
++
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT GetBoundingRectangles (SAFEARRAY** pRetVal) override
++        {
++            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++            {
++                auto rectangleList = textInterface.getTextBounds (selectionRange);
++                auto numRectangles = rectangleList.getNumRectangles();
++
++                *pRetVal = SafeArrayCreateVector (VT_R8, 0, 4 * (ULONG) numRectangles);
++
++                if (*pRetVal == nullptr)
++                    return E_FAIL;
++
++                if (numRectangles > 0)
++                {
++                    double* doubleArr = nullptr;
++
++                    if (FAILED (SafeArrayAccessData (*pRetVal, reinterpret_cast<void**> (&doubleArr))))
++                    {
++                        SafeArrayDestroy (*pRetVal);
++                        return E_FAIL;
++                    }
++
++                    for (int i = 0; i < numRectangles; ++i)
++                    {
++                        auto r = Desktop::getInstance().getDisplays().logicalToPhysical (rectangleList.getRectangle (i));
++
++                        doubleArr[i * 4]     = r.getX();
++                        doubleArr[i * 4 + 1] = r.getY();
++                        doubleArr[i * 4 + 2] = r.getWidth();
++                        doubleArr[i * 4 + 3] = r.getHeight();
++                    }
++
++                    if (FAILED (SafeArrayUnaccessData (*pRetVal)))
++                    {
++                        SafeArrayDestroy (*pRetVal);
++                        return E_FAIL;
++                    }
++                }
++
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT GetChildren (SAFEARRAY** pRetVal) override
++        {
++            return withCheckedComArgs (pRetVal, *this, [&]
++            {
++                *pRetVal = SafeArrayCreateVector (VT_UNKNOWN, 0, 0);
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT GetEnclosingElement (IRawElementProviderSimple** pRetVal) override
++        {
++            JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wlanguage-extension-token")
++
++            return withCheckedComArgs (pRetVal, *this, [&]
++            {
++                getHandler().getNativeImplementation()->QueryInterface (IID_PPV_ARGS (pRetVal));
++                return S_OK;
++            });
++
++            JUCE_END_IGNORE_WARNINGS_GCC_LIKE
++        }
++
++        JUCE_COMRESULT GetText (int maxLength, BSTR* pRetVal) override
++        {
++            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++            {
++                auto text = textInterface.getText (selectionRange);
++
++                if (maxLength >= 0 && text.length() > maxLength)
++                    text = text.substring (0, maxLength);
++
++                *pRetVal = SysAllocString ((const OLECHAR*) text.toWideCharPointer());
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT Move (TextUnit unit, int count, int* pRetVal) override
++        {
++            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++            {
++                using ATH = AccessibilityTextHelpers;
++
++                const auto boundaryType = getBoundaryType (unit);
++                const auto previousUnitBoundary = ATH::findTextBoundary (textInterface,
++                                                                         selectionRange.getStart(),
++                                                                         boundaryType,
++                                                                         ATH::Direction::backwards,
++                                                                         ATH::IncludeThisBoundary::yes,
++                                                                         ATH::IncludeWhitespaceAfterWords::no);
++
++                auto numMoved = 0;
++                auto movedEndpoint = previousUnitBoundary;
++
++                for (; numMoved < std::abs (count); ++numMoved)
++                {
++                    const auto nextEndpoint = ATH::findTextBoundary (textInterface,
++                                                                     movedEndpoint,
++                                                                     boundaryType,
++                                                                     count > 0 ? ATH::Direction::forwards : ATH::Direction::backwards,
++                                                                     ATH::IncludeThisBoundary::no,
++                                                                     count > 0 ? ATH::IncludeWhitespaceAfterWords::yes : ATH::IncludeWhitespaceAfterWords::no);
++
++                    if (nextEndpoint == movedEndpoint)
++                        break;
++
++                    movedEndpoint = nextEndpoint;
++                }
++
++                *pRetVal = numMoved;
++
++                ExpandToEnclosingUnit (unit);
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT MoveEndpointByRange (TextPatternRangeEndpoint endpoint,
++                                            ITextRangeProvider* targetRange,
++                                            TextPatternRangeEndpoint targetEndpoint) override
++        {
++            if (targetRange == nullptr)
++                return E_INVALIDARG;
++
++            if (! isElementValid())
++                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
++
++            if (owner->getHandler().getTextInterface() != nullptr)
++            {
++                auto otherRange = static_cast<UIATextRangeProvider*> (targetRange)->getSelectionRange();
++                auto targetPoint = (targetEndpoint == TextPatternRangeEndpoint_Start ? otherRange.getStart()
++                                                                                     : otherRange.getEnd());
++
++                setEndpointChecked (endpoint, targetPoint);
++                return S_OK;
++            }
++
++            return (HRESULT) UIA_E_NOTSUPPORTED;
++        }
++
++        JUCE_COMRESULT MoveEndpointByUnit (TextPatternRangeEndpoint endpoint,
++                                           TextUnit unit,
++                                           int count,
++                                           int* pRetVal) override
++        {
++            return owner->withTextInterface (pRetVal, [&] (const AccessibilityTextInterface& textInterface)
++            {
++                if (count == 0 || textInterface.getTotalNumCharacters() == 0)
++                    return S_OK;
++
++                const auto endpointToMove = (endpoint == TextPatternRangeEndpoint_Start ? selectionRange.getStart()
++                                                                                        : selectionRange.getEnd());
++
++                using ATH = AccessibilityTextHelpers;
++
++                const auto direction = (count > 0 ? ATH::Direction::forwards
++                                                  : ATH::Direction::backwards);
++
++                const auto boundaryType = getBoundaryType (unit);
++                auto movedEndpoint = endpointToMove;
++
++                int numMoved = 0;
++                for (; numMoved < std::abs (count); ++numMoved)
++                {
++                    auto nextEndpoint = ATH::findTextBoundary (textInterface,
++                                                               movedEndpoint,
++                                                               boundaryType,
++                                                               direction,
++                                                               ATH::IncludeThisBoundary::no,
++                                                               direction == ATH::Direction::forwards ? ATH::IncludeWhitespaceAfterWords::yes
++                                                                                                     : ATH::IncludeWhitespaceAfterWords::no);
++
++                    if (nextEndpoint == movedEndpoint)
++                        break;
++
++                    movedEndpoint = nextEndpoint;
++                }
++
++                *pRetVal = numMoved;
++
++                setEndpointChecked (endpoint, movedEndpoint);
++
++                return S_OK;
++            });
++        }
++
++        JUCE_COMRESULT RemoveFromSelection() override
++        {
++            if (! isElementValid())
++                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
++
++            if (auto* textInterface = owner->getHandler().getTextInterface())
++            {
++                textInterface->setSelection ({});
++                return S_OK;
++            }
++
++            return (HRESULT) UIA_E_NOTSUPPORTED;
++        }
++
++        JUCE_COMRESULT ScrollIntoView (BOOL) override
++        {
++            if (! isElementValid())
++                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
++
++            return (HRESULT) UIA_E_NOTSUPPORTED;
++        }
++
++        JUCE_COMRESULT Select() override
++        {
++            if (! isElementValid())
++                return (HRESULT) UIA_E_ELEMENTNOTAVAILABLE;
++
++            if (auto* textInterface = owner->getHandler().getTextInterface())
++            {
++                textInterface->setSelection ({});
++                textInterface->setSelection (selectionRange);
++
++                return S_OK;
++            }
++
++            return (HRESULT) UIA_E_NOTSUPPORTED;
++        }
++
++    private:
++        static AccessibilityTextHelpers::BoundaryType getBoundaryType (TextUnit unit)
++        {
++            switch (unit)
++            {
++                case TextUnit_Character:
++                    return AccessibilityTextHelpers::BoundaryType::character;
++
++                case TextUnit_Format:
++                case TextUnit_Word:
++                    return AccessibilityTextHelpers::BoundaryType::word;
++
++                case TextUnit_Line:
++                    return AccessibilityTextHelpers::BoundaryType::line;
++
++                case TextUnit_Paragraph:
++                case TextUnit_Page:
++                case TextUnit_Document:
++                    return AccessibilityTextHelpers::BoundaryType::document;
++            };
++
++            jassertfalse;
++            return AccessibilityTextHelpers::BoundaryType::character;
++        }
++
++        void setEndpointChecked (TextPatternRangeEndpoint endpoint, int newEndpoint)
++        {
++            if (endpoint == TextPatternRangeEndpoint_Start)
++            {
++                if (selectionRange.getEnd() < newEndpoint)
++                    selectionRange.setEnd (newEndpoint);
++
++                selectionRange.setStart (newEndpoint);
++            }
++            else
++            {
++                if (selectionRange.getStart() > newEndpoint)
++                    selectionRange.setStart (newEndpoint);
++
++                selectionRange.setEnd (newEndpoint);
++            }
++        }
++
++        ComSmartPtr<UIATextProvider> owner;
++        Range<int> selectionRange;
++
++        //==============================================================================
++        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UIATextRangeProvider)
++    };
++
++    //==============================================================================
++    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UIATextProvider)
++};
++
++} // namespace juce
