@@ -29,7 +29,7 @@ if(DRONE_CLAP)
     else()
         FetchContent_Declare(clap_juce_extensions
             GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
-            GIT_TAG 0.26.0
+            GIT_TAG cacbc07d54a86f35c2c4430ab37cdb57b6b746da   # main, Dec 2026 (JUCE 8 support; the last tag 0.26.0 is from 2022)
             GIT_SUBMODULES_RECURSE ON)
         FetchContent_GetProperties(clap_juce_extensions)
         if(NOT clap_juce_extensions_POPULATED)
