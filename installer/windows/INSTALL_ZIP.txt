@@ -1,0 +1,22 @@
+drONE - VST3 ohne Installer / without installer
+================================================
+
+DEUTSCH
+1. Die vier Ordner "drONE.vst3", "drONE FX.vst3", "drONE Lite.vst3" und "drONE FX Lite.vst3"
+   in diesen Ordner kopieren:   C:\Program Files\Common Files\VST3
+   (Windows fragt nach Administratorrechten: "Fortsetzen" klicken.)
+2. DAW starten und nach neuen Plugins suchen lassen.
+   FL Studio: Options > Manage plugins > Find plugins
+   Ableton:   Einstellungen > Plug-Ins > Neu scannen
+3. drONE und drONE Lite sind Instrumente, drONE FX und drONE FX Lite sind Effekte.
+Deinstallieren: die vier Ordner wieder löschen.
+
+ENGLISH
+1. Copy the four folders "drONE.vst3", "drONE FX.vst3", "drONE Lite.vst3" and "drONE FX Lite.vst3"
+   to:   C:\Program Files\Common Files\VST3
+2. Start your DAW and rescan plug-ins.
+3. drONE and drONE Lite are instruments, drONE FX and drONE FX Lite are effects.
+Uninstall: delete the four folders.
+
+drONE is free and open source (AGPL-3.0): https://github.com/FybelxGit/drONE
+It does not send any data over the internet.

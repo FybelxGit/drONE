@@ -149,6 +149,16 @@ jobs:
           $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(drONE VERSION ([0-9.]+)').Matches[0].Groups[1].Value
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$v "/DDist=$PWD\dist" installer\windows\drONE.iss
 
+      - name: Portable ZIP (VST3 only, no installer)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(drONE VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force zip\drONE | Out-Null
+          Copy-Item -Recurse dist\VST3\* zip\drONE\
+          Copy-Item installer\windows\INSTALL_ZIP.txt zip\drONE\ANLEITUNG.txt
+          Compress-Archive -Path zip\drONE -DestinationPath "installer-out\drONE-$v-Windows-VST3.zip" -Force
+
       - name: Upload unsigned installer for signing
         id: unsignedsetup
         if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true'
