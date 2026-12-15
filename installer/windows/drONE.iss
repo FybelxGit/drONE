@@ -1,9 +1,9 @@
 ; Inno Setup script for drONE, drONE FX, drONE Lite and drONE FX Lite (Windows, 64-bit)
-; Build:  iscc /DAppVersion=1.1.0 /DDist=..\..\dist installer\windows\drONE.iss
+; Build:  iscc /DAppVersion=1.2.0 /DDist=..\..\dist installer\windows\drONE.iss
 ; The CI passes the paths; signing is done by the workflow (signtool) when a certificate is configured.
 
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.2.0"
 #endif
 #ifndef Dist
   #define Dist "..\..\dist"
@@ -26,7 +26,7 @@ SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=drONE.ico
 UninstallDisplayIcon={app}\drONE.ico
-UninstallDisplayName=drONE {#AppVersion} (drONE, drONE FX, Lite)
+UninstallDisplayName=drONE {#AppVersion} (drONE, drONE FX, Lite; VST3 + CLAP)
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=drONE Audio
 VersionInfoDescription=drONE Installer
@@ -45,6 +45,7 @@ Name: "custom"; Description: "Custom installation"; Flags: iscustom
 
 [Components]
 Name: "vst3";       Description: "VST3 plug-ins (drONE, drONE FX, drONE Lite, drONE FX Lite)"; Types: full custom; Flags: fixed
+Name: "clap";       Description: "CLAP plug-ins (Bitwig, Reaper, FL Studio 2024+ ...)"; Types: full
 Name: "standalone"; Description: "Standalone apps";               Types: full
 Name: "manual";     Description: "Manual (PDF, German)";          Types: full
 
@@ -53,6 +54,7 @@ Source: "{#Dist}\VST3\drONE.vst3\*";    DestDir: "{commoncf64}\VST3\drONE.vst3";
 Source: "{#Dist}\VST3\drONE FX.vst3\*"; DestDir: "{commoncf64}\VST3\drONE FX.vst3"; Components: vst3; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Dist}\VST3\drONE Lite.vst3\*"; DestDir: "{commoncf64}\VST3\drONE Lite.vst3"; Components: vst3; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Dist}\VST3\drONE FX Lite.vst3\*"; DestDir: "{commoncf64}\VST3\drONE FX Lite.vst3"; Components: vst3; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#Dist}\CLAP\*.clap";         DestDir: "{commoncf64}\CLAP";              Components: clap; Flags: ignoreversion
 Source: "{#Dist}\Standalone\*.exe";     DestDir: "{app}";                           Components: standalone; Flags: ignoreversion
 Source: "{#Dist}\drONE Handbuch.pdf";   DestDir: "{app}";                           Components: manual; Flags: ignoreversion skipifsourcedoesntexist
 Source: "drONE.ico";                    DestDir: "{app}";                           Flags: ignoreversion

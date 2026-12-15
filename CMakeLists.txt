@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(drONE VERSION 1.1.0)
+project(drONE VERSION 1.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,6 +17,39 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# CLAP (Bitwig, Reaper, FL Studio 2024+, ...) through clap-juce-extensions.
+# Local checkout: -DCLAP_JUCE_EXTENSIONS_DIR=/path, otherwise fetched from GitHub (with its clap submodules).
+option(DRONE_CLAP "Build the CLAP versions" ON)
+if(DRONE_CLAP AND MINGW)
+    set(DRONE_CLAP OFF)   # the MinGW cross build stays VST3 only; the release build (MSVC) makes the CLAPs
+endif()
+if(DRONE_CLAP)
+    if(DEFINED CLAP_JUCE_EXTENSIONS_DIR)
+        add_subdirectory(${CLAP_JUCE_EXTENSIONS_DIR} clap-juce-extensions EXCLUDE_FROM_ALL)
+    else()
+        FetchContent_Declare(clap_juce_extensions
+            GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
+            GIT_TAG 0.26.0
+            GIT_SUBMODULES_RECURSE ON)
+        FetchContent_GetProperties(clap_juce_extensions)
+        if(NOT clap_juce_extensions_POPULATED)
+            FetchContent_Populate(clap_juce_extensions)
+            add_subdirectory(${clap_juce_extensions_SOURCE_DIR} ${clap_juce_extensions_BINARY_DIR} EXCLUDE_FROM_ALL)
+        endif()
+    endif()
+endif()
+
+function(drone_clap target id)
+    if(DRONE_CLAP)
+        clap_juce_extensions_plugin(TARGET ${target}
+            CLAP_ID "${id}"
+            CLAP_FEATURES ${ARGN}
+            CLAP_MANUAL_URL "https://github.com/FybelxGit/drONE"
+            CLAP_SUPPORT_URL "https://github.com/FybelxGit/drONE/issues"
+            CLAP_USE_JUCE_PARAMETER_RANGES DISCRETE)
+    endif()
+endfunction()
+
 set(DRONE_SHARED_SOURCES
     Source/shared/ProcessorBase.cpp
     Source/shared/PresetManager.cpp
@@ -24,7 +57,8 @@ set(DRONE_SHARED_SOURCES
     Source/shared/DroneEditor.cpp
     Source/shared/Displays.cpp
     Source/shared/Pages.cpp
-    Source/shared/LiteEditor.cpp)
+    Source/shared/LiteEditor.cpp
+    Source/shared/FileOps.cpp)
 if(MINGW)
     list(APPEND DRONE_SHARED_SOURCES Source/shared/MinGWSupport.cpp)
 endif()
@@ -70,6 +104,7 @@ juce_add_plugin(drONE
     VST3_AUTO_MANIFEST ${DRONE_VST3_AUTO_MANIFEST})
 target_sources(drONE PRIVATE Source/synth/SynthMain.cpp ${DRONE_SHARED_SOURCES})
 drone_configure(drONE)
+drone_clap(drONE "com.droneaudio.drone" instrument synthesizer ambient stereo)
 
 # ---------------- drONE FX (effect) ----------------
 juce_add_plugin(drONE_FX
@@ -88,6 +123,7 @@ juce_add_plugin(drONE_FX
     VST3_AUTO_MANIFEST ${DRONE_VST3_AUTO_MANIFEST})
 target_sources(drONE_FX PRIVATE Source/fx/FxMain.cpp ${DRONE_SHARED_SOURCES})
 drone_configure(drONE_FX)
+drone_clap(drONE_FX "com.droneaudio.dronefx" audio-effect reverb granular ambient stereo)
 
 # ---------------- drONE Lite / drONE FX Lite (one knob) ----------------
 juce_add_plugin(drONE_Lite
@@ -106,6 +142,7 @@ juce_add_plugin(drONE_Lite
     VST3_AUTO_MANIFEST ${DRONE_VST3_AUTO_MANIFEST})
 target_sources(drONE_Lite PRIVATE Source/synth/SynthLiteMain.cpp ${DRONE_SHARED_SOURCES})
 drone_configure(drONE_Lite)
+drone_clap(drONE_Lite "com.droneaudio.dronelite" instrument synthesizer ambient stereo)
 
 juce_add_plugin(drONE_FX_Lite
     COMPANY_NAME "drONE Audio"
@@ -123,6 +160,19 @@ juce_add_plugin(drONE_FX_Lite
     VST3_AUTO_MANIFEST ${DRONE_VST3_AUTO_MANIFEST})
 target_sources(drONE_FX_Lite PRIVATE Source/fx/FxLiteMain.cpp ${DRONE_SHARED_SOURCES})
 drone_configure(drONE_FX_Lite)
+drone_clap(drONE_FX_Lite "com.droneaudio.dronefxlite" audio-effect reverb ambient stereo)
+
+# ---------------- CLAP host test: loads each .clap like a DAW and plays it ----------------
+if(DRONE_CLAP)
+    if(DEFINED CLAP_JUCE_EXTENSIONS_DIR)
+        set(DRONE_CLAP_INCLUDE ${CLAP_JUCE_EXTENSIONS_DIR}/clap-libs/clap/include)
+    else()
+        set(DRONE_CLAP_INCLUDE ${clap_juce_extensions_SOURCE_DIR}/clap-libs/clap/include)
+    endif()
+    add_executable(drone_clap_test tools/clap_host_test.cpp)
+    target_include_directories(drone_clap_test PRIVATE ${DRONE_CLAP_INCLUDE})
+    target_link_libraries(drone_clap_test PRIVATE ${CMAKE_DL_LIBS})
+endif()
 
 # ---------------- offline preset / DSP test (no JUCE) ----------------
 add_executable(drone_preset_tool tools/preset_tool.cpp)
@@ -162,6 +212,12 @@ if(DRONE_BUILD_HOST_TEST)
     target_compile_definitions(drone_trailer PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JucePlugin_Name="drONE" JucePlugin_Build_Standalone=0)
     target_link_libraries(drone_trailer PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(drone_fileops_test PRODUCT_NAME "drone_fileops_test")
+    target_sources(drone_fileops_test PRIVATE tools/fileops_test.cpp ${DRONE_SHARED_SOURCES})
+    target_include_directories(drone_fileops_test PRIVATE Source)
+    target_compile_definitions(drone_fileops_test PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JucePlugin_Name="drONE" JucePlugin_Build_Standalone=0)
+    target_link_libraries(drone_fileops_test PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(drone_viz2 PRODUCT_NAME "drone_viz2")
     target_sources(drone_viz2 PRIVATE tools/viz2.cpp ${DRONE_SHARED_SOURCES})
     target_include_directories(drone_viz2 PRIVATE Source)

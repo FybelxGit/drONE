@@ -150,7 +150,7 @@ private:
     ProcessorBase& proc; const Palette& pal;
     juce::TextEditor search;
     juce::ListBox list { "presets", this };
-    juce::TextButton randomBtn { "RANDOM" }, closeBtn { "CLOSE" };
+    juce::TextButton randomBtn { "RANDOM" }, importBtn { "IMPORT" }, closeBtn { "CLOSE" };
     juce::StringArray filters, tagFilters;
     juce::String filter = "All", tagFilter;
     std::vector<int> rows;

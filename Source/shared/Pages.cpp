@@ -2,6 +2,7 @@
 #include "DroneEditor.h"
 #include "Materials.h"
 #include "ParamInfo.h"
+#include "FileOps.h"
 
 namespace drone
 {
@@ -504,7 +505,18 @@ PresetBrowser::PresetBrowser (ProcessorBase& p, const Palette& pl) : proc (p), p
     list.setRowHeight (20);
     list.setColour (juce::ListBox::backgroundColourId, juce::Colour (0x00000000));
     addAndMakeVisible (list);
-    for (auto* b : { &randomBtn, &closeBtn }) { b->getProperties().set ("style", "small"); addAndMakeVisible (*b); }
+    for (auto* b : { &randomBtn, &importBtn, &closeBtn }) { b->getProperties().set ("style", "small"); addAndMakeVisible (*b); }
+    importBtn.setTooltip ("Import .drone preset files or a .zip preset pack (or drop them onto the plug-in)");
+    importBtn.onClick = [this]
+    {
+        juce::Component::SafePointer<PresetBrowser> me (this);
+        fileops::importPresets (proc, *this, [me] (const juce::String& t, const juce::String& m)
+        {
+            if (me == nullptr) return;
+            me->refresh();
+            if (auto* ed = me->findParentComponentOfClass<DroneEditor>()) ed->setInfo (t, m);
+        });
+    };
     randomBtn.onClick = [this]
     {
         if (rows.empty()) return;
@@ -576,8 +588,9 @@ void PresetBrowser::resized()
     for (int i = 0; i < filters.size(); ++i) { filterRects.push_back ({ left.getX(), y, left.getWidth() - 10, 20 }); y += 22; }
     r.removeFromLeft (16);
     auto top = r.removeFromTop (28);
-    search.setBounds (top.removeFromLeft (top.getWidth() - 190));
+    search.setBounds (top.removeFromLeft (top.getWidth() - 290));
     randomBtn.setBounds (top.removeFromLeft (100).reduced (6, 2));
+    importBtn.setBounds (top.removeFromLeft (100).reduced (6, 2));
     closeBtn.setBounds (top.reduced (6, 2));
     r.removeFromTop (8);
     auto tagRow = r.removeFromTop (22);
@@ -622,7 +635,7 @@ void PresetBrowser::paint (juce::Graphics& g)
         g.drawText (tagFilters[i].toUpperCase(), tagRects[(size_t) i], juce::Justification::centred);
     }
     g.setColour (amber.withAlpha (0.5f));
-    g.drawText (juce::String ((int) rows.size()) + " PRESETS   click = load, double-click = load + close, star = favourite",
+    g.drawText (juce::String ((int) rows.size()) + " PRESETS   click = load, double-click = load + close, star = favourite, drop .drone / .zip files to import",
                 juce::Rectangle<int> (list.getX(), (int) scr.getBottom() - 18, list.getWidth(), 14), juce::Justification::centredLeft);
     mat::glass (g, scr);
 }

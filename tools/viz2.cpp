@@ -292,6 +292,28 @@ int main (int argc, char** argv)
         if (in (t, 4.8, 30.8) || t >= 39.2) shoot (*edA, "synth", mask, skin);
         if (in (t, 30.2, 35.8) || t >= 39.2) shoot (*edFX, "fx", 0, 2);
         if (t >= 35.2) { shoot (*edSL, "slite", 0, 0); shoot (*edFL, "flite", 0, 2); }
+        if (const char* fa = std::getenv ("FULLUI_AT"); fa != nullptr && f == juce::String (fa).getIntValue())
+        {   // the same frame once more as the real plugin draws it (knob bodies, keys, cables), then stop
+            const auto full = out.getChildFile ("fullui"); full.createDirectory();
+            const float sc = juce::String (std::getenv ("FULLUI_SCALE") ? std::getenv ("FULLUI_SCALE") : "2").getFloatValue();
+            auto shot = [&full, &jpg, sc] (juce::Component& c, const juce::String& n)
+            {
+                auto img = c.createComponentSnapshot (c.getLocalBounds(), true, sc);
+                auto fl = full.getChildFile (n + ".jpg"); fl.deleteFile();
+                if (auto os = fl.createOutputStream()) jpg.writeImageToStream (img, *os);
+            };
+            // the export frame at the same scale (its scope is the settled one), then the full UI
+            shot (*edA, "synth_decal"); shot (*edFX, "fx_decal");
+            drone::exportMode() = false;
+            if (deA) { deA->applySkin (drone::DroneEditor::skinSetting (true)); deA->showPage ("GRAIN"); deA->setFoldMask (mask); }
+            if (deFX) { deFX->applySkin (drone::DroneEditor::skinSetting (false)); deFX->showPage ("SPACE"); }
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            for (auto* e : { edA.get(), edFX.get(), edSL.get(), edFL.get() }) if (e) e->repaint();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            shot (*edA, "synth"); shot (*edFX, "fx"); shot (*edSL, "slite"); shot (*edFL, "flite");
+            edFL.reset(); edSL.reset(); edFX.reset(); edA.reset();
+            return 0;
+        }
         if (f % 60 == 0) { std::printf ("t=%4.1f s  (%.0f s elapsed)\n", t, (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0); std::fflush (stdout); }
     }
 

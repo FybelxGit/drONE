@@ -51,7 +51,7 @@ def page_deco(c, d):
     c.setFillColor(INK); c.rect(0, H - 9 * mm, W, 9 * mm, fill=1, stroke=0)
     c.setFillColor(colors.HexColor("#e6dfcc")); c.setFont("SansB", 9)
     c.drawString(M, H - 6 * mm, "drONE  /  drONE FX")
-    c.setFont("Sans", 8); c.drawRightString(W - M, H - 6 * mm, "Handbuch  Version 1.1")
+    c.setFont("Sans", 8); c.drawRightString(W - M, H - 6 * mm, "Handbuch  Version 1.2")
     c.setFillColor(MUTED); c.setFont("Sans", 8)
     c.drawCentredString(W / 2, 9 * mm, str(d.page))
     c.restoreState()
@@ -67,7 +67,7 @@ def cover(c, d):
     c.drawImage(logo, M - 2 * mm, H - 72 * mm, h * lw / lh, h, mask="auto")
     c.setFont("Sans", 15); c.drawString(M, H - 82 * mm, "Ambient-Drone-Synthesizer und Texture-Prozessor")
     c.setFont("Sans", 11); c.setFillColor(colors.HexColor("#9d978a"))
-    c.drawString(M, H - 92 * mm, "Handbuch für drONE, drONE FX und die Lite-Versionen, Version 1.1  (VST3 / AU / Standalone)")
+    c.drawString(M, H - 92 * mm, "Handbuch für drONE, drONE FX und die Lite-Versionen, Version 1.2  (VST3 / AU / CLAP / Standalone)")
     img = os.path.join(SHOTS, "01_drONE_day.png")
     iw = CW; ih = iw * 798 / 960
     c.drawImage(img, M, 28 * mm, iw, ih)
@@ -117,17 +117,19 @@ s += [P("drONE besteht aus zwei Plug-ins mit derselben Klangmaschine. <b>drONE</
 s += [P("In beiden läuft das Signal durch dieselbe Kette: Granular-Engine, Spektral-Stufe (Formant, Pitchmap, "
         "Spectral Gate, Freeze), Tape-Echo, Raum (Hall, Plate, Room, Cathedral), Tape-Stufe und Ausgang.")]
 s += [table([
-    ("Formate", "VST3 (Windows, macOS, Linux), Audio Unit (macOS), Standalone"),
+    ("Formate", "VST3 und CLAP (Windows, macOS, Linux), Audio Unit (macOS), Standalone"),
     ("Fenster", "drONE 960 x 798 Pixel, drONE FX 960 x 670 Pixel; frei skalierbar von 70 bis 200 Prozent (Ecke unten rechts ziehen)"),
     ("Presets", "105 Werkspresets drONE (13 Kategorien), 69 Werkspresets drONE FX (11 Kategorien), je 16 Drone-Charaktere in den Lite-Versionen, eigene Presets unbegrenzt"),
     ("Latenz", "abhängig von der FFT-Größe (0,75 x FFT-Größe in Samples), wird dem Host automatisch gemeldet"),
 ])]
 s += [Spacer(1, 6), Paragraph("Installation", h2)]
 s += [table([
-    ("Windows", "Installer <i>drONE-1.1.0-Windows-Setup.exe</i> ausführen. Die VST3-Dateien landen in C:\\Program Files\\Common Files\\VST3."),
-    ("macOS", "<i>drONE-1.1.0-macOS.pkg</i> öffnen. VST3 nach /Library/Audio/Plug-Ins/VST3, AU nach /Library/Audio/Plug-Ins/Components. "
+    ("Windows", "Installer <i>drONE-1.2.0-Windows-Setup.exe</i> ausführen. VST3 landet in C:\\Program Files\\Common Files\\VST3, CLAP in "
+                "C:\\Program Files\\Common Files\\CLAP. Ohne Installer: <i>drONE-1.2.0-Windows-Portable.zip</i> entpacken und der beiliegenden Anleitung folgen."),
+    ("macOS", "<i>drONE-1.2.0-macOS.pkg</i> öffnen. VST3 nach /Library/Audio/Plug-Ins/VST3, AU nach /Library/Audio/Plug-Ins/Components "
+              "(Logic Pro, GarageBand), CLAP nach /Library/Audio/Plug-Ins/CLAP. "
               "Ist das Paket nicht signiert: Rechtsklick auf das Paket und <i>Öffnen</i> wählen."),
-    ("Linux", "Archiv entpacken und <i>./install.sh</i> ausführen (nach ~/.vst3) oder <i>./install.sh --system</i>."),
+    ("Linux", "Archiv entpacken und <i>./install.sh</i> ausführen (nach ~/.vst3 und ~/.clap) oder <i>./install.sh --system</i>."),
 ])]
 s += [P("Danach im Host (FL Studio, Ableton Live, Bitwig, Reaper, Cubase, Logic) einmal nach neuen Plug-ins suchen lassen. "
         "drONE erscheint als Instrument, drONE FX als Effekt.")]
@@ -210,9 +212,33 @@ s += [table([
     ("Drums (4)", "Drum Smear, Snare Clouds, Kick Ghost, Lo-Fi Break"),
     ("Cinematic (4)", "Score Swell, Distant Memory, Tension Rise, Underworld")
 ])]
-s += [Paragraph("Eigene Presets", h2)]
-s += [P("<b>SAVE</b> fragt nach einem Namen und legt die Datei unter Dokumente/drONE/Presets/Synth bzw. /FX ab "
-        "(Endung .drone). Diese Dateien lassen sich kopieren und weitergeben.")]
+s += [Paragraph("Eigene Presets und Presets teilen", h2)]
+s += [P("<b>SAVE</b> öffnet ein Menü. <i>Save as user preset</i> fragt nach einem Namen und legt die Datei unter "
+        "Dokumente/drONE/Presets/Synth bzw. /FX ab (Endung .drone). Die übrigen Einträge:")]
+s += [table([
+    ("Export this preset", "schreibt den aktuellen Klang als .drone-Datei an einen beliebigen Ort, z. B. auf den Schreibtisch, um sie zu verschicken"),
+    ("Import presets", "übernimmt .drone-Dateien oder einen .zip-Pack in die eigenen Presets (Kategorie USER) und lädt das erste davon"),
+    ("Export all user presets as pack", "packt alle eigenen Presets in eine .zip-Datei"),
+    ("Show user preset folder", "öffnet den Ordner mit den eigenen Presets"),
+], widths=(52 * mm, CW - 52 * mm))]
+s += [P(".drone- und .zip-Dateien lassen sich auch einfach auf das Plug-in-Fenster ziehen; im Preset-Browser gibt es dafür die Taste "
+        "<b>IMPORT</b>. Jede Datei weiß, ob sie für drONE oder drONE FX gemacht wurde: Presets für das andere Plug-in werden übersprungen. "
+        "Ein geladenes Sample wird nicht mitgespeichert, nur die Einstellungen.")]
+s += [shot("browser_import.png", "Abb. 7: Preset-Browser mit der Taste IMPORT.", width=CW * 0.8)]
+s += [Paragraph("Als WAV exportieren", h2)]
+s += [P("<b>SAVE</b> → <i>Render drone to WAV</i> nimmt den aktuellen Klang als Audiodatei auf, ohne die DAW. drONE hält dafür "
+        "eine Note oder einen Akkord und schreibt das Ergebnis samt Ausklang als 24-Bit-WAV:")]
+s += [table([
+    ("Length", "30 Sekunden bis 10 Minuten; die Note wird gehalten und gegen Ende losgelassen, damit der Ausklang mit drauf ist"),
+    ("Root note", "Grundton von C1 bis C5"),
+    ("Notes", "Einzelnote, Grundton + Quinte, Grundton + Oktave, Moll- oder Dur-Dreiklang oder die gerade auf der Klaviatur gehaltenen Tasten"),
+    ("Level", "auf -1 dB normalisiert oder im Originalpegel"),
+    ("Sample rate", "48, 44,1 oder 96 kHz"),
+], widths=(32 * mm, CW - 32 * mm))]
+s += [P("In drONE FX heißt der Eintrag <i>Process audio file to WAV</i>: Man wählt eine Audiodatei, drONE FX schickt sie mit dem "
+        "aktuellen Klang durch den Effekt und hängt 10 bis 60 Sekunden Ausklang an. Das Rendern läuft im Hintergrund mit "
+        "Fortschrittsanzeige und lässt sich abbrechen; das Plug-in spielt währenddessen normal weiter. Die Dateien landen "
+        "vorgeschlagen in Dokumente/drONE/Renders.")]
 s += [Paragraph("Undo/Redo und A/B", h2)]
 s += [P("Jede Reglerbewegung kommt in den Undo-Verlauf. <b>UNDO</b> und <b>REDO</b> gehen Schritt für Schritt zurück "
         "und vor. <b>A</b> und <b>B</b> sind zwei vollständige Klangspeicher: Man stellt in A einen Klang ein, wechselt zu B, "
@@ -222,7 +248,7 @@ s += [P("<b>DICE</b> erzeugt einen neuen Klang in sinnvollen Grenzen. Unter <b>L
         "Würfel verändern darf: Quelle, Filter und Hüllkurven, Textur, Spektral, Raum/Echo/Tape, Modulation. "
         "Gesperrte Bereiche bleiben unverändert; die Anzahl steht rechts neben dem Schalter. Ein Würfelwurf lässt "
         "sich mit Undo zurücknehmen.")]
-s += [shot("11b_dice_locks.png", "Abb. 7: Das LOCKS-Menü. Hier dürfen Textur und Spektral nicht verändert werden.", width=CW * 0.6)]
+s += [shot("11b_dice_locks.png", "Abb. 8: Das LOCKS-Menü. Hier dürfen Textur und Spektral nicht verändert werden.", width=CW * 0.6)]
 s += [PageBreak()]
 
 # 4 ---------------------------------------------------------------
@@ -234,17 +260,17 @@ s += [P("Jede Quelle hat eine Buchse mit Aktivitäts-LED. Die Buchse mit der Mau
         "Die Verbindung wird mit +30 Prozent angelegt. Alternativ Rechtsklick auf den Regler und <i>Modulate with</i>. "
         "Der Regler zeigt danach einen bernsteinfarbenen Ring: Das schwache Band ist der Modulationsbereich, "
         "das helle Segment die aktuelle Auslenkung.")]
-s += [shot("08_modring_closeup.png", "Abb. 8: Modulationsringe. LFO 1 bewegt Tone, Random die Wellenform, das Makro Bloom Space und Shimmer.", width=CW * 0.45)]
+s += [shot("08_modring_closeup.png", "Abb. 9: Modulationsringe. LFO 1 bewegt Tone, Random die Wellenform, das Makro Bloom Space und Shimmer.", width=CW * 0.45)]
 s += [Paragraph("LFO und Random", h2)]
 s += [P("Jeder LFO hat sechs Formen (Sine, Triangle, Saw, Square, S&amp;H, Smooth), eine freie Rate in Hz oder, mit "
         "<b>SYNC</b>, einen Notenwert von 4 Takten bis 1/16. Synchronisierte LFOs laufen phasengenau zur Host-Position. "
         "<b>RANDOM</b> liefert langsam driftende Zufallswerte; <b>SMOOTH</b> bestimmt, wie weich die Sprünge sind.")]
-s += [shot("05_lfo.png", "Abb. 9: Die Seite LFO.", crop=DECK)]
+s += [shot("05_lfo.png", "Abb. 10: Die Seite LFO.", crop=DECK)]
 s += [Paragraph("Matrix", h2)]
 s += [P("Die Seite MATRIX zeigt alle 16 Plätze: Quelle, Ziel und Stärke (bipolar, -100 bis +100 Prozent; Doppelklick "
         "setzt auf 0). Mit Drag and Drop angelegte Verbindungen erscheinen hier und lassen sich fein einstellen. "
         "Rechtsklick auf einen Regler und <i>Remove modulation</i> löscht alle Verbindungen zu diesem Ziel.")]
-s += [shot("06_matrix.png", "Abb. 10: Die Modulationsmatrix mit den Werksbelegungen der Makros und zwei LFO-Verbindungen.", crop=DECK)]
+s += [shot("06_matrix.png", "Abb. 11: Die Modulationsmatrix mit den Werksbelegungen der Makros und zwei LFO-Verbindungen.", crop=DECK)]
 s += [Paragraph("Makros", h2)]
 s += [P("Vier große Regler steuern jeweils mehrere Parameter gleichzeitig. Ab Werk sind sie belegt mit:")]
 s += [table([
@@ -255,13 +281,13 @@ s += [table([
 ])]
 s += [P("Die Belegung ist frei änderbar (Matrix oder Drag and Drop von der OUT-Buchse). Die Seite zeigt neben jedem "
         "Makro, wohin es gerade wirkt. Makros lassen sich wie jeder Parameter im Host automatisieren.")]
-s += [shot("07_macros.png", "Abb. 11: Die Seite MACROS mit weiteren Quellen (Mod-Rad, Velocity, Envelope Follower).", crop=DECK)]
+s += [shot("07_macros.png", "Abb. 12: Die Seite MACROS mit weiteren Quellen (Mod-Rad, Velocity, Envelope Follower).", crop=DECK)]
 s += [Paragraph("MIDI Learn", h2)]
 s += [P("Rechtsklick auf einen Regler und <b>MIDI Learn</b> wählen, dann einen Regler am MIDI-Controller bewegen. "
         "Während des Lernens blinkt das Namensschild. Zugewiesene Regler tragen ein kleines <b>M</b>; "
         "<i>Clear MIDI</i> löst die Zuordnung. Die Zuordnungen werden mit dem Projekt gespeichert.")]
-s += [shot("09_knob_menu.png", "Abb. 12: Das Kontextmenü eines Reglers.", width=CW * 0.55)]
-s += [shot("10_midi_learn.png", "Abb. 13: TONE wartet auf einen MIDI-Controller.", width=CW * 0.5)]
+s += [shot("09_knob_menu.png", "Abb. 13: Das Kontextmenü eines Reglers.", width=CW * 0.55)]
+s += [shot("10_midi_learn.png", "Abb. 14: TONE wartet auf einen MIDI-Controller.", width=CW * 0.5)]
 s += [PageBreak()]
 
 # 5 ---------------------------------------------------------------
@@ -277,10 +303,10 @@ s += [P("Eine Audiodatei (WAV, AIFF, FLAC, MP3, OGG) einfach auf das Plug-in-Fen
         "<b>ROOT</b> (welche Taste die Originaltonhöhe spielt) und <b>LOOP</b>. Feldaufnahmen, Stimmen oder Gitarrenakkorde "
         "werden so direkt in die Granular-Engine geschickt. <b>CLEAR</b> entfernt das Sample. Der Dateipfad wird mit dem "
         "Projekt gespeichert.")]
-s += [shot("13_sample.png", "Abb. 14: Die Seite SAMPLE mit geladener Feldaufnahme.", crop=DECK)]
+s += [shot("13_sample.png", "Abb. 15: Die Seite SAMPLE mit geladener Feldaufnahme.", crop=DECK)]
 s += [P("In drONE FX landet eine geladene Datei im Capture-Speicher und wird sofort eingefroren. So arbeitet der Effekt "
         "auch ohne Eingangssignal. Der weiße Strich zeigt die Leseposition (HEAD).")]
-s += [shot("14_fx_capture.png", "Abb. 15: drONE FX, Seite CAPTURE mit geladener Datei.", crop=DECK_FX)]
+s += [shot("14_fx_capture.png", "Abb. 16: drONE FX, Seite CAPTURE mit geladener Datei.", crop=DECK_FX)]
 s += [Paragraph("Stimmen, Glide, Akkorde und Arpeggiator", h2)]
 s += [table([
     ("VOICE MODE", "Poly (8 Stimmen), Mono oder Legato. Bei Legato wird die Hüllkurve beim Überbinden nicht neu gestartet."),
@@ -289,7 +315,7 @@ s += [table([
     ("ARP", "Arpeggiator mit Up, Down, Up/Down, Random, As Played; Rate 1/1 bis 1/32 inklusive Triolen, 1 bis 3 Oktaven, "
             "GATE für die Notenlänge, LATCH hält die Noten nach dem Loslassen. Läuft synchron zum Host-Tempo."),
 ])]
-s += [shot("20_arp_voice.png", "Abb. 16: Die Seite ARP/VOICE.", crop=DECK)]
+s += [shot("20_arp_voice.png", "Abb. 17: Die Seite ARP/VOICE.", crop=DECK)]
 s += [PageBreak()]
 
 # 6 ---------------------------------------------------------------
@@ -300,7 +326,7 @@ s += [Paragraph("Formant und Pitchmap", h2)]
 s += [P("<b>FORMANT</b> verschiebt die Klangfarbe unabhängig von der Tonhöhe, mit Breite und fünf Vokalfiltern. "
         "<b>PITCHMAP</b> zieht jede Frequenz auf die nächste Note der gewählten Tonart (18 Skalen) und kann dabei die "
         "Formanten behalten. FREQ SHIFT verschiebt linear in Hz, WARP staucht oder dehnt das Spektrum.")]
-s += [shot("23_fx_pitchmap_night.png", "Abb. 17: Pitchmap in drONE FX (Nachtversion). Die Lampen zeigen die aktiven Töne der Skala; ein Klick schaltet die Grundtonart.", crop=DECK_FX)]
+s += [shot("23_fx_pitchmap_night.png", "Abb. 18: Pitchmap in drONE FX (Nachtversion). Die Lampen zeigen die aktiven Töne der Skala; ein Klick schaltet die Grundtonart.", crop=DECK_FX)]
 s += [Paragraph("Key Detector", h2)]
 s += [P("Die Seite <b>KEY</b> erkennt wie Auto-Key die Tonart einer Melodie. <b>DETECT</b> einschalten und die Melodie oder Akkorde "
         "spielen: In drONE FX wird das Eingangssignal analysiert, im Instrument werden die gespielten Noten (nach Akkord-Modus und Arpeggiator) ausgewertet, deshalb steht dort die Stimmung immer auf 440 Hz. Nach wenigen "
@@ -308,15 +334,15 @@ s += [P("Die Seite <b>KEY</b> erkennt wie Auto-Key die Tonart einer Melodie. <b>
         "die Stimmung als A4 in Hz und die Abweichung von 440 Hz in Cent. Die Balken zeigen, wie oft jeder Ton vorkommt; "
         "die Töne der erkannten Tonleiter leuchten hell. <b>SEND TO PITCHMAP</b> übernimmt Grundton, Tonleiter und A4-Referenz "
         "in die Pitchmap, <b>RESET</b> beginnt neu. Die Analyse folgt Tonartwechseln mit etwa 20 Sekunden Gedächtnis.")]
-s += [shot("24_key_detector.png", "Abb. 17a: Key Detector in drONE FX: A-Moll, gestimmt auf A4 = 435,5 Hz (-17,7 Cent).", crop=DECK_FX)]
-s += [shot("25_key_sent_pitchmap.png", "Abb. 17b: Nach SEND TO PITCHMAP: Pitchmap steht auf A-Moll, der Regler A4 REF auf der erkannten Stimmung.", crop=DECK_FX)]
-s += [shot("30_synth_key_detector.png", "Abb. 17c: Key Detector im Instrument: eine Melodie in D-Dorisch wird erkannt.", crop=DECK)]
+s += [shot("24_key_detector.png", "Abb. 18a: Key Detector in drONE FX: A-Moll, gestimmt auf A4 = 435,5 Hz (-17,7 Cent).", crop=DECK_FX)]
+s += [shot("25_key_sent_pitchmap.png", "Abb. 18b: Nach SEND TO PITCHMAP: Pitchmap steht auf A-Moll, der Regler A4 REF auf der erkannten Stimmung.", crop=DECK_FX)]
+s += [shot("30_synth_key_detector.png", "Abb. 18c: Key Detector im Instrument: eine Melodie in D-Dorisch wird erkannt.", crop=DECK)]
 s += [Paragraph("Spectral Gate und Spectral Freeze", h2)]
 s += [P("Das Spectral Gate lässt nur Frequenzanteile über der Schwelle durch (Threshold, Depth, Tilt, Motion, Tame, "
         "Release, Blur). <b>FFT SIZE</b> wählt zwischen 512 und 4096 Punkten: klein für schnelle Reaktion, groß für feine "
         "Auflösung. <b>FREEZE</b> hält das aktuelle Spektrum fest und lässt es endlos weiterklingen, während die Phasen "
         "sanft weiterlaufen. So entsteht aus einem einzelnen Moment eine stehende Fläche.")]
-s += [shot("19_spectral_freeze.png", "Abb. 18: Die Seite SPECTRAL mit aktivem FREEZE.", crop=DECK)]
+s += [shot("19_spectral_freeze.png", "Abb. 19: Die Seite SPECTRAL mit aktivem FREEZE.", crop=DECK)]
 s += [PageBreak()]
 
 # 7 ---------------------------------------------------------------
@@ -324,18 +350,18 @@ s += [Paragraph("7  Echo, Raum und Tape", h1)]
 s += [Paragraph("Tape-Echo", h2)]
 s += [P("Ein Bandecho mit TIME (frei) oder, mit <b>SYNC</b>, einem Notenwert (DIVISION). FEEDBACK, TONE und WOW bestimmen, "
         "wie die Wiederholungen dunkler werden und leicht schwanken. MIX regelt den Anteil.")]
-s += [shot("16_echo.png", "Abb. 19: Die Seite ECHO.", crop=DECK)]
+s += [shot("16_echo.png", "Abb. 20: Die Seite ECHO.", crop=DECK)]
 s += [Paragraph("Raumtypen und Ducking", h2)]
 s += [P("<b>TYPE</b> wählt zwischen Hall, Plate (dicht und hell), Room (klein) und Cathedral (sehr groß). "
         "<b>DUCK</b> senkt den Hall ab, solange Signal anliegt, und lässt ihn in den Pausen aufblühen: "
         "Der Klang bleibt klar und die Fläche wächst zwischen den Tönen.")]
-s += [shot("17_space.png", "Abb. 20: Die Seite SPACE im Instrument (Plate, Ducking aktiv).", crop=DECK)]
+s += [shot("17_space.png", "Abb. 21: Die Seite SPACE im Instrument (Plate, Ducking aktiv).", crop=DECK)]
 s += [Paragraph("Sidechain in drONE FX", h2)]
 s += [P("drONE FX hat einen zusätzlichen Sidechain-Eingang. Unter <b>DUCK SOURCE</b> wählt man, ob das Ducking auf das "
         "eigene Eingangssignal oder auf den Sidechain reagiert. Beispiel: drONE FX auf der Pad-Spur, Kick oder Gesang "
         "im Host auf den Sidechain routen, DUCK SOURCE auf <i>Sidechain</i>: Die Fläche weicht dem Gesang aus. "
         "Der Sidechain steht außerdem als Modulationsquelle zur Verfügung, etwa für das Spectral Gate.")]
-s += [shot("18_fx_space_duck.png", "Abb. 21: drONE FX, Seite SPACE mit DUCK SOURCE = Sidechain.", crop=DECK_FX)]
+s += [shot("18_fx_space_duck.png", "Abb. 22: drONE FX, Seite SPACE mit DUCK SOURCE = Sidechain.", crop=DECK_FX)]
 s += [Paragraph("Tape / Lo-Fi", h2)]
 s += [table([
     ("WOW / FLUTTER", "langsame und schnelle Tonhöhenschwankung wie bei einer alten Bandmaschine"),
@@ -344,7 +370,7 @@ s += [table([
     ("AGE", "Höhenverlust und Unschärfe eines abgenutzten Bandes"),
 ])]
 s += [P("Das VU-Meter zeigt den Ausgangspegel mit echter VU-Skala und Zeigerträgheit; 0 VU entspricht -12 dBFS RMS.")]
-s += [shot("15_tape.png", "Abb. 22: Die Seite TAPE mit VU-Meter.", crop=DECK)]
+s += [shot("15_tape.png", "Abb. 23: Die Seite TAPE mit VU-Meter.", crop=DECK)]
 s += [PageBreak()]
 
 # 7b ---------------------------------------------------------------
@@ -357,8 +383,8 @@ s += [table([
     ("drONE FX Lite", "Effekt. Ganz links fast trocken mit kurzem Raum; ganz rechts eine endlose, gestreckte Wolke aus dem Eingangssignal."),
     ("Logo", "Das drONE-Logo zerfällt von links nach rechts zu Staub. Je weiter der Regler aufgedreht ist, desto mehr löst es sich auf."),
 ])]
-s += [shot("lite_synth_85.png", "Abb. 22a: drONE Lite, Regler bei 85 %.", width=CW * 0.62)]
-s += [shot("lite_fx_15.png", "Abb. 22b: drONE FX Lite, Regler bei 15 %.", width=CW * 0.62)]
+s += [shot("lite_synth_85.png", "Abb. 23a: drONE Lite, Regler bei 85 %.", width=CW * 0.62)]
+s += [shot("lite_fx_15.png", "Abb. 23b: drONE FX Lite, Regler bei 15 %.", width=CW * 0.62)]
 s += [P("Über dem Regler wählt man mit den Pfeilen oder per Klick auf den Namen einen von 16 <b>Drone-Charakteren</b>, z. B. Cathedral, Monolith, Monks oder Underwater "
         "im Instrument und Endless Hall, Deep Freeze, Dub Echo oder Glacier im Effekt. Der Charakter bestimmt, in welche Atmosphäre der Regler den Klang verwandelt. "
         "Die Charaktere erscheinen auch in der Programmliste des Hosts.")]
@@ -375,13 +401,13 @@ s += [table([
 ])]
 s += [P("Daneben stehen die CPU-Last des Plug-ins und im Instrument die Anzeige der aktiven Stimmen. "
         "Fährt man mit der Maus über einen Regler, erklärt die Info-Leiste links, was er tut.")]
-s += [shot("21_infobar.png", "Abb. 23: Info-Leiste mit Erklärung, Stimmen-LEDs, CPU, Qualitätsstufe und Tag/Nacht-Schalter.")]
+s += [shot("21_infobar.png", "Abb. 24: Info-Leiste mit Erklärung, Stimmen-LEDs, CPU, Qualitätsstufe und Tag/Nacht-Schalter.")]
 s += [Paragraph("Bedienung in Kürze", h2)]
 s += [table([
     ("Regler ziehen", "auf und ab oder seitlich ziehen; Doppelklick setzt auf den Standardwert"),
     ("Rechtsklick", "MIDI Learn, Clear MIDI, Modulate with, Remove modulation, Reset to default"),
     ("Buchse ziehen", "Modulationsquelle auf Regler ziehen"),
-    ("Datei ziehen", "Audiodatei auf das Fenster ziehen lädt sie als Sample bzw. Capture"),
+    ("Datei ziehen", "Audiodatei auf das Fenster ziehen lädt sie als Sample bzw. Capture; .drone- und .zip-Dateien werden als Presets importiert"),
     ("Fenstergröße", "Ecke unten rechts ziehen; das Seitenverhältnis bleibt erhalten"),
 ])]
 s += [Paragraph("Tipps", h2)]

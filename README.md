@@ -2,16 +2,16 @@
 
 ![drONE](docs/logo/drONE_logo_dust.svg)
 
-**Freie, quelloffene Ambient-Drone-Plugins (VST3 / AU / Standalone) für Windows, macOS und Linux.**
+**Freie, quelloffene Ambient-Drone-Plugins (VST3 / AU / CLAP / Standalone) für Windows, macOS und Linux.**
 Kostenlos, ohne Konto und ohne Internetverbindung. Lizenz: [AGPL-3.0](LICENSE).
 
-*Free and open-source ambient drone instrument and effect (VST3 / AU / standalone). AGPL-3.0, no account, no online features.*
+*Free and open-source ambient drone instrument and effect (VST3 / AU / CLAP / standalone). AGPL-3.0, no account, no online features.*
 
 ## Download und Installation
 
 1. Unter [**Releases**](../../releases/latest) die Datei für dein System herunterladen:
-   - **Windows:** `drONE-…-Windows-Setup.exe` ausführen und durchklicken. Alle vier Plugins landen als VST3 in `C:\Program Files\Common Files\VST3`, den Ordner findet jede DAW von selbst.
-   - **macOS:** `drONE-…-macOS.pkg` öffnen (VST3 + AU).
+   - **Windows:** `drONE-…-Windows-Setup.exe` ausführen und durchklicken. Alle vier Plugins landen als VST3 in `C:\Program Files\Common Files\VST3` und als CLAP in `C:\Program Files\Common Files\CLAP`, diese Ordner findet jede DAW von selbst. Ohne Installer: `drONE-…-Windows-Portable.zip` (Anleitung liegt bei).
+   - **macOS:** `drONE-…-macOS.pkg` öffnen (VST3, Audio Unit für Logic Pro und GarageBand, CLAP).
    - **Linux:** `drONE-…-Linux.tar.gz` entpacken und `install.sh` ausführen.
 2. DAW öffnen und nach neuen Plugins suchen lassen (siehe [Installation](#installation)).
 3. **drONE** / **drONE Lite** als Instrument, **drONE FX** / **drONE FX Lite** als Effekt laden. Einsteiger beginnen am besten mit den Lite-Versionen: ein Regler, fertig.
@@ -24,8 +24,8 @@ Zwei Plugins aus einem Projekt (JUCE 8, C++17):
 
 | Plugin | Typ | Einsatz |
 |---|---|---|
-| **drONE** | Instrument (VST3i / AU / Standalone) | Auf eine Instrumentenspur legen und in der Piano Roll oder per MIDI-Keyboard spielen. 105 Factory-Presets in 13 Kategorien: Pad, Drone, Texture, Keys, Bass, Atmos, Lead, Pluck, Arp, Cinematic, Lo-Fi, Vocal, Experimental |
-| **drONE FX** | Effekt (VST3 / AU) | Als Insert im Mixer auf jede Spur, jeden Bus oder Return. 69 Factory-Presets in 11 Kategorien: Cloud, Space, Freeze, Character, Spectral, Tape, Echo, Vocal, Guitar, Drums, Cinematic |
+| **drONE** | Instrument (VST3i / AU / CLAP / Standalone) | Auf eine Instrumentenspur legen und in der Piano Roll oder per MIDI-Keyboard spielen. 105 Factory-Presets in 13 Kategorien: Pad, Drone, Texture, Keys, Bass, Atmos, Lead, Pluck, Arp, Cinematic, Lo-Fi, Vocal, Experimental |
+| **drONE FX** | Effekt (VST3 / AU / CLAP) | Als Insert im Mixer auf jede Spur, jeden Bus oder Return. 69 Factory-Presets in 11 Kategorien: Cloud, Space, Freeze, Character, Spectral, Tape, Echo, Vocal, Guitar, Drums, Cinematic |
 
 ![drONE](docs/shots/01_drONE_day.png)
 ![drONE FX](docs/shots/03_drONE_FX_day.png)
@@ -36,6 +36,13 @@ Zwei Plugins aus einem Projekt (JUCE 8, C++17):
 ![drONE Lite](docs/shots/lite_synth_85.png)
 
 Ausführliches Handbuch: [`docs/drONE Handbuch.pdf`](docs/drONE%20Handbuch.pdf)
+
+## Neu in 1.2
+
+- **CLAP-Format** für alle vier Plugins (Bitwig, Reaper, FL Studio 2024+ und weitere), gebaut mit [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions).
+- **Audio Unit** für alle vier Plugins (Logic Pro, GarageBand, MainStage), bei jedem Build mit Apples `auval` geprüft.
+- **Presets teilen**: `SAVE` öffnet ein Menü mit *Preset exportieren* (eine `.drone`-Datei zum Verschicken), *Presets importieren* (`.drone`-Dateien oder ein `.zip`-Pack), *Alle eigenen Presets als Pack exportieren* und *Preset-Ordner zeigen*. `.drone`- und `.zip`-Dateien lassen sich auch einfach aufs Plugin ziehen; der Preset-Browser hat dafür die Taste `IMPORT`. Jede Datei weiß, ob sie für drONE oder drONE FX ist, falsche werden übersprungen.
+- **Als WAV exportieren** (`SAVE` → *Render drone to WAV*): drONE hält eine Note, eine Quinte, eine Oktave, einen Dreiklang oder die gerade gedrückten Tasten 30 s bis 10 min lang und schreibt das Ergebnis samt Ausklang als 24-Bit-WAV (44,1/48/96 kHz, auf -1 dB normalisiert oder im Originalpegel). drONE FX schickt eine gewählte Audiodatei durch den Effekt und hängt 10 bis 60 s Ausklang an. Das Rendern läuft im Hintergrund mit Fortschrittsanzeige, das Plugin spielt dabei weiter.
 
 ## Neu in 1.1
 
@@ -79,7 +86,7 @@ Die Latenz ist 0,75 × FFT-Größe und wird bei jedem Wechsel an den Host gemeld
 - **drONE FX**: Fenster 960×670 px, dieselbe Texturkette für beliebiges Audio, mit latenzkompensiertem Dry/Wet.
 - **drONE** (großer Regler im Display): Instrument = roher Synth ↔ Grain-Wolke; FX = Dry ↔ Wet.
 - **Display**: In den Glaskreis klicken und ziehen. X = Textur (glatt → körnig), Y = Raum (nah → weit). Bewegt 11 Parameter gleichzeitig.
-- **Presets**: Pfeile `< >` blättern, Klick auf den Namen öffnet das Menü, `SAVE` speichert eigene Presets in `Dokumente/drONE/Presets/`. Die Factory-Presets erscheinen auch in der Programmliste des Hosts.
+- **Presets**: Pfeile `< >` blättern, Klick auf den Namen öffnet den Preset-Browser, `SAVE` öffnet das Menü zum Speichern, Exportieren, Importieren und Rendern. Eigene Presets liegen in `Dokumente/drONE/Presets/`, Renderings in `Dokumente/drONE/Renders/`. Die Factory-Presets erscheinen auch in der Programmliste des Hosts.
 
 ## Fertige Plugins bauen (ohne lokale Toolchain)
 
@@ -92,20 +99,26 @@ Die Latenz ist 0,75 × FFT-Größe und wird bei jedem Wechsel an den Host gemeld
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release            # holt JUCE 8.0.4 automatisch
-cmake --build build --config Release --target drONE_VST3 drONE_FX_VST3
+cmake --build build --config Release --target drONE_VST3 drONE_FX_VST3 drONE_CLAP drONE_FX_CLAP
 ```
+CLAP holt [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions) automatisch (abschalten mit `-DDRONE_CLAP=OFF`). Audio Units entstehen auf macOS mit `drONE_AU` usw.
 Windows: Visual Studio 2022 mit „Desktop development with C++“. macOS: Xcode (Universal: `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`).
 
 ## Installation
 
 | System | Ordner |
 |---|---|
-| Windows | `C:\Program Files\Common Files\VST3\` |
-| macOS VST3 | `~/Library/Audio/Plug-Ins/VST3/` |
-| macOS AU | `~/Library/Audio/Plug-Ins/Components/` |
+| Windows VST3 | `C:\Program Files\Common Files\VST3\` |
+| Windows CLAP | `C:\Program Files\Common Files\CLAP\` |
+| macOS VST3 | `/Library/Audio/Plug-Ins/VST3/` |
+| macOS AU | `/Library/Audio/Plug-Ins/Components/` |
+| macOS CLAP | `/Library/Audio/Plug-Ins/CLAP/` |
+| Linux | `~/.vst3/`, `~/.clap/` (mit `install.sh --system`: `/usr/lib/vst3`, `/usr/lib/clap`) |
 
 - **FL Studio**: *Options → Manage plugins → Find installed plugins*, dann drONE als Instrument im Channel Rack, drONE FX im Mixer-Slot.
 - **Ableton Live**: *Einstellungen → Plug-Ins → VST3 benutzen*, *Neu scannen*. drONE auf eine MIDI-Spur, drONE FX auf eine Audio-Spur oder einen Return.
+- **Logic Pro / GarageBand**: nutzen die Audio Units. drONE unter *AU-Instrumente → drONE Audio*, drONE FX unter *Audio Units → drONE Audio*.
+- **Bitwig / Reaper**: finden die CLAP-Versionen automatisch.
 - macOS bei unsignierten Builds einmalig: `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/drONE*.vst3`
 
 ## Tests
@@ -114,6 +127,8 @@ Windows: Visual Studio 2022 mit „Desktop development with C++“. macOS: Xcode
 - `tools/key_test.cpp`: Key Detector mit synthetischen Melodien (C-Dur 440, a-Moll 432, D-Dorisch 443, G-Mixolydisch 438, e-Moll).
 - `tools/feature_test.cpp`, `tools/spectral_test.cpp`: DSP-Tests (Tape, Echo, Raumtypen, Ducking, Freeze, Glide, Sample-Osc, Arp, LFO, Pitchmap).
 - `drone_snapshot`: rendert alle Screenshots für das Handbuch; `tools/make_manual.py` baut daraus das PDF.
+- `drone_clap_test`: lädt jede `.clap` wie ein Host, spielt eine Note (Instrument) oder einen Testton (Effekt), prüft Pegel, NaN und State Save/Load. Läuft in jedem CI-Build für alle vier Plugins; auf macOS zusätzlich `auval` für alle Audio Units.
+- `drone_fileops_test` (`-DDRONE_BUILD_HOST_TEST=ON`): Preset-Export/-Import, Packs, Schutz vor falschem Plugin, WAV-Render (Länge, 24 Bit, Normalisierung, Abbrechen) für Instrument und Effekt.
 - `drone_host_test` (`-DDRONE_BUILD_HOST_TEST=ON`): lädt die fertigen VST3s wie eine DAW. Prüft alle Programme, Sample-Raten von 44,1 bis 96 kHz, Blockgrößen von 64 bis 4096 (auch krumme), zufällige Automation, State Save/Load und den Editor.
 
 ## Projektstruktur

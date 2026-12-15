@@ -1,0 +1,174 @@
+// Tests preset sharing (export, import, packs, wrong-plugin protection) and the WAV render, without a UI.
+// usage: drone_fileops_test <work dir>
+#include <juce_audio_utils/juce_audio_utils.h>
+#include "shared/ProcessorBase.h"
+#include "shared/FileOps.h"
+#include "shared/DroneEditor.h"
+#include <cstdio>
+
+using namespace drone;
+static int failures = 0;
+static void check (bool ok, const juce::String& what)
+{
+    std::printf ("%s  %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8());
+    if (! ok) ++failures;
+}
+
+static int findPreset (PresetManager& pm, const juce::String& name)
+{
+    for (int i = 0; i < pm.getEntries().size(); ++i) if (pm.getEntries()[i].name == name) return i;
+    return -1;
+}
+
+static void wavInfo (const juce::File& f, double& seconds, float& peakDb, int& bits, double& sr)
+{
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+    seconds = 0; peakDb = -200; bits = 0; sr = 0;
+    if (! r) return;
+    seconds = (double) r->lengthInSamples / r->sampleRate; bits = (int) r->bitsPerSample; sr = r->sampleRate;
+    juce::Range<float> ranges[2];
+    r->readMaxLevels (0, r->lengthInSamples, ranges, 2);
+    const float pk = std::max ({ std::abs (ranges[0].getStart()), std::abs (ranges[0].getEnd()), std::abs (ranges[1].getStart()), std::abs (ranges[1].getEnd()) });
+    peakDb = juce::Decibels::gainToDecibels (pk, -200.0f);
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    const juce::File work (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getChildFile ("fileops-test").getFullPathName());
+    work.deleteRecursively(); work.createDirectory();
+
+    ProcessorBase synth (true), fx (false);
+    auto& ps = synth.presets; auto& pf = fx.presets;
+    // keep the user's own presets out of the way
+    const auto userS = ps.getUserFolder(), userF = pf.getUserFolder();
+    const auto backupS = work.getChildFile ("backupS"), backupF = work.getChildFile ("backupF");
+    userS.copyDirectoryTo (backupS); userF.copyDirectoryTo (backupF);
+    for (auto& f : userS.findChildFiles (juce::File::findFiles, false, "*.drone")) f.deleteFile();
+    for (auto& f : userF.findChildFiles (juce::File::findFiles, false, "*.drone")) f.deleteFile();
+    ps.rescan(); pf.rescan();
+
+    // ---- export
+    ps.load (findPreset (ps, "Monolith"));
+    const auto mono = work.getChildFile ("Monolith.drone");
+    check (ps.exportTo (mono), "export synth preset to a file");
+    auto xml = juce::XmlDocument::parse (mono);
+    check (xml && xml->getStringAttribute ("plugin") == "drONE", "file is tagged plugin=\"drONE\"");
+    check (xml && ! xml->hasAttribute ("samplePath"), "no local sample path in the shared file");
+
+    // ---- wrong plug-in
+    juce::StringArray skipped;
+    auto done = pf.importFiles ({ mono }, &skipped);
+    check (done.isEmpty() && skipped.size() == 1, "drONE FX refuses a drONE preset");
+
+    // ---- import into the instrument
+    ps.load (findPreset (ps, "Init"));
+    const float initCut = synth.apvts.getRawParameterValue ("cutoff")->load();
+    done = ps.importFiles ({ mono });
+    check (done.size() == 1 && done[0] == "Monolith", "import adds the preset to User");
+    check (ps.getCurrentName() == "Monolith" && std::abs (synth.apvts.getRawParameterValue ("cutoff")->load() - 600.0f) < 1.0f && initCut != 600.0f,
+           "the imported preset is loaded (cutoff 600 Hz)");
+    done = ps.importFiles ({ mono });
+    check (done.size() == 1 && userS.findChildFiles (juce::File::findFiles, false, "*.drone").size() == 1, "importing the same file twice keeps one copy");
+
+    // ---- older file without tag: decided by its parameters
+    {
+        auto legacy = synth.apvts.copyState(); legacy.setProperty ("presetName", "Old One", nullptr);
+        auto lx = legacy.createXml(); lx->writeTo (work.getChildFile ("Old One.drone"));
+        auto fxState = fx.apvts.copyState(); fxState.setProperty ("presetName", "Old FX", nullptr);
+        auto fxl = fxState.createXml(); fxl->writeTo (work.getChildFile ("Old FX.drone"));
+        skipped.clear();
+        done = ps.importFiles ({ work.getChildFile ("Old One.drone"), work.getChildFile ("Old FX.drone") }, &skipped);
+        check (done.size() == 1 && done[0] == "Old One" && skipped.size() == 1, "untagged files: instrument takes its own, skips the FX one");
+        skipped.clear();
+        done = pf.importFiles ({ work.getChildFile ("Old One.drone"), work.getChildFile ("Old FX.drone") }, &skipped);
+        check (done.size() == 1 && done[0] == "Old FX" && skipped.size() == 1, "untagged files: FX takes its own, skips the instrument one");
+    }
+
+    // ---- packs
+    ps.load (findPreset (ps, "Glass Choir")); ps.saveUser ("My Glass");
+    const auto pack = work.getChildFile ("pack.zip");
+    const int packed = ps.exportPack (pack);
+    check (packed == 3 && pack.getSize() > 0, "pack with all user presets (" + juce::String (packed) + ")");
+    for (auto& f : userS.findChildFiles (juce::File::findFiles, false, "*.drone")) f.deleteFile();
+    ps.rescan();
+    done = ps.importFiles ({ pack });
+    check (done.size() == 3 && findPreset (ps, "My Glass") >= 0, "importing the pack restores all of them");
+    skipped.clear();
+    done = pf.importFiles ({ pack }, &skipped);
+    check (done.isEmpty() && skipped.size() == 3, "drONE FX skips every preset of a drONE pack");
+
+    // ---- render: instrument
+    ps.load (findPreset (ps, "Monolith"));
+    fileops::RenderSettings rs;
+    rs.seconds = 20; rs.notes = { 36, 43 }; rs.output = work.getChildFile ("render synth.wav");
+    juce::String err; double secs = 0; int calls = 0;
+    auto prog = [&calls] (double, const juce::String&) { ++calls; return true; };
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    bool ok = fileops::renderOffline (synth, rs, prog, err, secs);
+    const auto t1 = juce::Time::getMillisecondCounterHiRes();
+    double len; float pk; int bits; double sr;
+    wavInfo (rs.output, len, pk, bits, sr);
+    check (ok, "render drONE (" + err + ")");
+    check (std::abs (len - 20.0) < 0.01 && bits == 24 && sr == 48000.0, "20.0 s, 24 bit, 48 kHz (got " + juce::String (len, 2) + " s, " + juce::String (bits) + " bit)");
+    check (pk > -1.2f && pk < -0.8f, "normalised to -1 dBFS (peak " + juce::String (pk, 2) + " dB)");
+    check (! rs.output.getSiblingFile (".drone-render-tmp.wav").exists(), "temporary file removed");
+    std::printf ("      render speed: %.1fx realtime, %d progress calls\n", 20000.0 / (t1 - t0), calls);
+
+    rs.normalise = false; rs.output = work.getChildFile ("render synth raw.wav"); rs.sampleRate = 44100;
+    ok = fileops::renderOffline (synth, rs, prog, err, secs);
+    wavInfo (rs.output, len, pk, bits, sr);
+    check (ok && sr == 44100.0 && pk < 0.0f && pk > -40.0f, "keep level at 44.1 kHz (peak " + juce::String (pk, 1) + " dB)");
+
+    // cancel
+    rs.output = work.getChildFile ("cancelled.wav");
+    ok = fileops::renderOffline (synth, rs, [] (double p, const juce::String&) { return p < 0.3; }, err, secs);
+    check (! ok && err == "cancelled" && ! rs.output.exists(), "cancel leaves no file");
+
+    // ---- render: effect, from an audio file
+    {
+        const auto in = work.getChildFile ("tone.wav");
+        juce::WavAudioFormat wf;
+        std::unique_ptr<juce::OutputStream> os (in.createOutputStream());
+        std::unique_ptr<juce::AudioFormatWriter> w (wf.createWriterFor (os.get(), 44100, 2, 24, {}, 0)); os.release();
+        juce::AudioBuffer<float> b (2, 44100 * 3);
+        for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.4f * std::sin (6.2831853f * 196.0f * (float) i / 44100.0f)), b.setSample (1, i, b.getSample (0, i));
+        w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    }
+    pf.load (findPreset (pf, pf.getEntries()[3].name));
+    fileops::RenderSettings rf;
+    rf.input = work.getChildFile ("tone.wav"); rf.seconds = 10; rf.output = work.getChildFile ("render fx.wav");
+    ok = fileops::renderOffline (fx, rf, prog, err, secs);
+    wavInfo (rf.output, len, pk, bits, sr);
+    check (ok && std::abs (len - 13.0) < 0.01 && sr == 44100.0, "drONE FX: 3 s file + 10 s tail = " + juce::String (len, 2) + " s at the file's rate");
+    rf.input = work.getChildFile ("Monolith.drone");
+    ok = fileops::renderOffline (fx, rf, prog, err, secs);
+    check (! ok && err.contains ("audio"), "drONE FX: a non-audio file is refused (" + err + ")");
+
+    // ---- UI: the preset browser with its IMPORT key, as a picture to look at
+    for (auto* pr : { &synth, &fx })
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> ed (pr->createEditor());
+        ed->setVisible (true);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        if (auto* de = dynamic_cast<DroneEditor*> (ed.get()))
+        {
+            de->openBrowser();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.5f);
+            juce::PNGImageFormat png; auto f = work.getChildFile (pr->synth ? "ui_browser_synth.png" : "ui_browser_fx.png");
+            f.deleteFile();
+            if (auto os = f.createOutputStream()) png.writeImageToStream (img, *os);
+            check (f.getSize() > 0, "browser snapshot " + f.getFileName());
+        }
+    }
+
+    // ---- restore the user's presets
+    for (auto& f : userS.findChildFiles (juce::File::findFiles, false, "*.drone")) f.deleteFile();
+    for (auto& f : userF.findChildFiles (juce::File::findFiles, false, "*.drone")) f.deleteFile();
+    backupS.copyDirectoryTo (userS); backupF.copyDirectoryTo (userF);
+
+    std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures, failures == 1 ? "" : "s");
+    return failures == 0 ? 0 : 1;
+}

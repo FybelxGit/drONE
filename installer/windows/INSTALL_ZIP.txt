@@ -1,22 +1,25 @@
-drONE - VST3 ohne Installer / without installer
-================================================
+drONE - ohne Installer / without installer
+==========================================
 
 DEUTSCH
-1. Die vier Ordner "drONE.vst3", "drONE FX.vst3", "drONE Lite.vst3" und "drONE FX Lite.vst3"
+1. VST3: die vier Ordner aus "VST3" ("drONE.vst3", "drONE FX.vst3", "drONE Lite.vst3", "drONE FX Lite.vst3")
    in diesen Ordner kopieren:   C:\Program Files\Common Files\VST3
-   (Windows fragt nach Administratorrechten: "Fortsetzen" klicken.)
-2. DAW starten und nach neuen Plugins suchen lassen.
+2. CLAP (Bitwig, Reaper, FL Studio 2024 und neuer): die vier .clap-Dateien aus "CLAP"
+   in diesen Ordner kopieren:   C:\Program Files\Common Files\CLAP
+   (Windows fragt nach Administratorrechten: "Fortsetzen" klicken. Ordner anlegen, falls er fehlt.)
+3. DAW starten und nach neuen Plugins suchen lassen.
    FL Studio: Options > Manage plugins > Find plugins
    Ableton:   Einstellungen > Plug-Ins > Neu scannen
-3. drONE und drONE Lite sind Instrumente, drONE FX und drONE FX Lite sind Effekte.
-Deinstallieren: die vier Ordner wieder löschen.
+4. drONE und drONE Lite sind Instrumente, drONE FX und drONE FX Lite sind Effekte.
+Deinstallieren: die kopierten Ordner und Dateien wieder löschen.
 
 ENGLISH
-1. Copy the four folders "drONE.vst3", "drONE FX.vst3", "drONE Lite.vst3" and "drONE FX Lite.vst3"
-   to:   C:\Program Files\Common Files\VST3
-2. Start your DAW and rescan plug-ins.
-3. drONE and drONE Lite are instruments, drONE FX and drONE FX Lite are effects.
-Uninstall: delete the four folders.
+1. VST3: copy the four folders from "VST3" to:   C:\Program Files\Common Files\VST3
+2. CLAP (Bitwig, Reaper, FL Studio 2024 and newer): copy the four .clap files from "CLAP" to:
+   C:\Program Files\Common Files\CLAP   (create the folder if it does not exist)
+3. Start your DAW and rescan plug-ins.
+4. drONE and drONE Lite are instruments, drONE FX and drONE FX Lite are effects.
+Uninstall: delete the copied folders and files.
 
 drONE is free and open source (AGPL-3.0): https://github.com/FybelxGit/drONE
 It does not send any data over the internet.

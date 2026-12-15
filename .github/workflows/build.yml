@@ -58,6 +58,7 @@ jobs:
         shell: bash
         run: |
           TARGETS="drONE_VST3 drONE_FX_VST3 drONE_Standalone drONE_FX_Standalone drONE_Lite_VST3 drONE_FX_Lite_VST3 drONE_Lite_Standalone drONE_FX_Lite_Standalone drone_preset_tool"
+          TARGETS="$TARGETS drONE_CLAP drONE_FX_CLAP drONE_Lite_CLAP drONE_FX_Lite_CLAP drone_clap_test"
           if [ "$RUNNER_OS" == "macOS" ]; then TARGETS="$TARGETS drONE_AU drONE_FX_AU drONE_Lite_AU drONE_FX_Lite_AU"; fi
           for t in $TARGETS; do cmake --build build --config Release --target $t --parallel 4; done
 
@@ -70,7 +71,11 @@ jobs:
       - name: Collect
         shell: bash
         run: |
-          mkdir -p dist/VST3 dist/Standalone
+          mkdir -p dist/VST3 dist/Standalone dist/CLAP
+          for p in "drONE" "drONE_FX:drONE FX" "drONE_Lite:drONE Lite" "drONE_FX_Lite:drONE FX Lite"; do
+            T="${p%%:*}"; N="${p#*:}"
+            cp -R "build/${T}_artefacts/Release/CLAP/$N.clap" dist/CLAP/
+          done
           cp -R "build/drONE_artefacts/Release/VST3/drONE.vst3" dist/VST3/
           cp -R "build/drONE_FX_artefacts/Release/VST3/drONE FX.vst3" dist/VST3/
           cp -R "build/drONE_Lite_artefacts/Release/VST3/drONE Lite.vst3" dist/VST3/
@@ -88,6 +93,28 @@ jobs:
           fi
           cp README.md dist/
           cp "docs/drONE Handbuch.pdf" dist/ || true
+
+      # every CLAP is loaded like a DAW would: instrument plays a held note, effect a test tone; checks sound,
+      # NaN and the state round trip
+      - name: Test CLAP plug-ins
+        shell: bash
+        run: |
+          TOOL=$(find build -type f \( -name drone_clap_test -o -name drone_clap_test.exe \) | head -n 1)
+          for c in dist/CLAP/*.clap; do echo "=== $c"; "$TOOL" "$c" 3; done
+
+      # macOS: Apple's own Audio Unit validator, as Logic runs it before it lists a plug-in
+      - name: Validate Audio Units (auval)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R dist/AU/*.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -a | grep -i drone || true
+          auval -v aumu DrnS DrnA
+          auval -v aufx DrnF DrnA
+          auval -v aumu DrnL DrnA
+          auval -v aufx DrnK DrnA
 
       - name: Import macOS certificates
         if: runner.os == 'macOS' && env.HAS_MAC_CERT == 'true'
@@ -149,15 +176,16 @@ jobs:
           $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(drONE VERSION ([0-9.]+)').Matches[0].Groups[1].Value
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$v "/DDist=$PWD\dist" installer\windows\drONE.iss
 
-      - name: Portable ZIP (VST3 only, no installer)
+      - name: Portable ZIP (VST3 + CLAP, no installer)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(drONE VERSION ([0-9.]+)').Matches[0].Groups[1].Value
-          New-Item -ItemType Directory -Force zip\drONE | Out-Null
-          Copy-Item -Recurse dist\VST3\* zip\drONE\
+          New-Item -ItemType Directory -Force zip\drONE\VST3, zip\drONE\CLAP | Out-Null
+          Copy-Item -Recurse dist\VST3\* zip\drONE\VST3\
+          Copy-Item dist\CLAP\* zip\drONE\CLAP\
           Copy-Item installer\windows\INSTALL_ZIP.txt zip\drONE\ANLEITUNG.txt
-          Compress-Archive -Path zip\drONE -DestinationPath "installer-out\drONE-$v-Windows-VST3.zip" -Force
+          Compress-Archive -Path zip\drONE -DestinationPath "installer-out\drONE-$v-Windows-Portable.zip" -Force
 
       - name: Upload unsigned installer for signing
         id: unsignedsetup

@@ -2,6 +2,7 @@
 #include "Materials.h"
 #include "ParamInfo.h"
 #include "DustLogo.h"
+#include "FileOps.h"
 
 #if defined (__GNUC__)
  #pragma GCC diagnostic ignored "-Wmissing-field-initializers"   // page tables list only the fields they use
@@ -526,7 +527,12 @@ PresetBar::PresetBar (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
     redoB.onClick = [this] { proc.undo.redo(); };
     prev.onClick = [this] { proc.presets.step (-1); };
     next.onClick = [this] { proc.presets.step (1); };
-    save.onClick = [this] { askSave(); };
+    save.onClick = [this]
+    {
+        juce::Component::SafePointer<DroneEditor> ed (findParentComponentOfClass<DroneEditor>());
+        fileops::showMenu (proc, save, [this] { askSave(); }, [ed] (const juce::String& t, const juce::String& m) { if (ed) ed->setInfo (t, m); });
+    };
+    save.setTooltip ("Save, export or import presets, render to WAV");
     a.onClick = [this] { proc.switchAB (0); repaint(); };
     b.onClick = [this] { proc.switchAB (1); repaint(); };
     copy.onClick = [this] { proc.copyABToOther(); };
@@ -1276,6 +1282,15 @@ void DroneEditor::build()
 
 void DroneEditor::filesDropped (const juce::StringArray& files, int, int)
 {
+    juce::StringArray presetFiles;
+    for (auto& f : files) if (PresetManager::isPresetFile (juce::File (f))) presetFiles.add (f);
+    if (! presetFiles.isEmpty())
+    {
+        juce::Component::SafePointer<DroneEditor> ed (this);
+        fileops::importPresetFiles (proc, presetFiles, [ed] (const juce::String& t, const juce::String& m) { if (ed) ed->setInfo (t, m); });
+        if (browser && browser->isVisible()) browser->refresh();
+        return;
+    }
     for (auto& f : files)
         if (proc.loadAudioFile (juce::File (f)))
         {

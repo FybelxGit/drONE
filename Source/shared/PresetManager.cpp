@@ -94,13 +94,99 @@ void PresetManager::step (int delta)
     load ((current + delta + entries.size()) % entries.size());
 }
 
+juce::ValueTree PresetManager::presetTree (const juce::String& name) const
+{
+    auto copy = state.copyState();
+    copy.setProperty ("presetName", name, nullptr);
+    copy.setProperty ("presetCategory", "User", nullptr);
+    copy.setProperty ("plugin", pluginTag(), nullptr);
+    copy.removeProperty ("samplePath", nullptr);   // a path on this computer means nothing elsewhere
+    copy.removeProperty ("midiMap", nullptr);
+    return copy;
+}
+
+bool PresetManager::accepts (const juce::XmlElement& xml) const
+{
+    if (! xml.hasTagName (state.state.getType())) return false;
+    if (xml.hasAttribute ("plugin")) return xml.getStringAttribute ("plugin") == pluginTag();
+    // no tag (older files): the instrument has oscillator parameters, the effect has none
+    bool hasOsc = false;
+    for (auto* c : xml.getChildIterator())
+        if (c->getStringAttribute ("id") == "waveA") { hasOsc = true; break; }
+    return hasOsc == synth;
+}
+
+juce::File PresetManager::uniqueUserFile (const juce::String& rawName) const
+{
+    auto name = juce::File::createLegalFileName (rawName.trim());
+    if (name.isEmpty()) name = "Imported";
+    return getUserFolder().getNonexistentChildFile (name, ".drone", false);
+}
+
+bool PresetManager::exportTo (const juce::File& file) const
+{
+    const auto name = file.getFileNameWithoutExtension();
+    if (auto xml = presetTree (name).createXml()) return xml->writeTo (file);
+    return false;
+}
+
+juce::StringArray PresetManager::importFiles (const juce::Array<juce::File>& files, juce::StringArray* skipped)
+{
+    juce::StringArray done;
+    std::vector<juce::File> written;
+    auto take = [&] (const juce::String& text, const juce::String& fallbackName)
+    {
+        auto xml = juce::XmlDocument::parse (text);
+        if (xml == nullptr || ! accepts (*xml)) { if (skipped) skipped->add (fallbackName); return; }
+        const auto name = xml->getStringAttribute ("presetName", fallbackName);
+        auto target = getUserFolder().getChildFile (juce::File::createLegalFileName (name) + ".drone");
+        if (target.existsAsFile() && target.loadFileAsString() == text) { done.add (name); written.push_back (target); return; }
+        target = uniqueUserFile (name);
+        xml->setAttribute ("presetName", target.getFileNameWithoutExtension());
+        xml->setAttribute ("presetCategory", "User");
+        xml->setAttribute ("plugin", pluginTag());
+        if (xml->writeTo (target)) { done.add (target.getFileNameWithoutExtension()); written.push_back (target); }
+    };
+    for (auto& f : files)
+    {
+        if (f.hasFileExtension ("zip"))
+        {
+            juce::ZipFile zip (f);
+            for (int i = 0; i < zip.getNumEntries(); ++i)
+                if (auto* e = zip.getEntry (i); e != nullptr && e->filename.endsWithIgnoreCase (".drone"))
+                    if (std::unique_ptr<juce::InputStream> in (zip.createStreamForEntry (i)); in != nullptr)
+                        take (in->readEntireStreamAsString(), juce::File::createFileWithoutCheckingPath ("/" + e->filename.fromLastOccurrenceOf ("/", false, false)).getFileNameWithoutExtension());
+        }
+        else if (f.hasFileExtension ("drone"))
+            take (f.loadFileAsString(), f.getFileNameWithoutExtension());
+    }
+    rescan();
+    if (! written.empty())
+        for (int i = 0; i < entries.size(); ++i)
+            if (entries[i].file == written.front()) { load (i); break; }
+    sendChangeMessage();
+    return done;
+}
+
+int PresetManager::exportPack (const juce::File& zipFile) const
+{
+    auto files = getUserFolder().findChildFiles (juce::File::findFiles, false, "*.drone");
+    if (files.isEmpty()) return 0;
+    files.sort();
+    juce::ZipFile::Builder b;
+    const auto folder = juce::String (synth ? "drONE" : "drONE FX") + " Presets/";
+    for (auto& f : files) b.addFile (f, 9, folder + f.getFileName());
+    zipFile.deleteFile();
+    juce::FileOutputStream out (zipFile);
+    if (! out.openedOk() || ! b.writeToStream (out, nullptr)) return 0;
+    return files.size();
+}
+
 bool PresetManager::saveUser (const juce::String& rawName)
 {
     const auto name = juce::File::createLegalFileName (rawName.trim());
     if (name.isEmpty()) return false;
-    auto copy = state.copyState();
-    copy.setProperty ("presetName", name, nullptr);
-    copy.setProperty ("presetCategory", "User", nullptr);
+    auto copy = presetTree (name);
     auto file = getUserFolder().getChildFile (name + ".drone");
     if (auto xml = copy.createXml(); xml && xml->writeTo (file))
     {
