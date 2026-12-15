@@ -24,8 +24,8 @@ Zwei Plugins aus einem Projekt (JUCE 8, C++17):
 
 | Plugin | Typ | Einsatz |
 |---|---|---|
-| **drONE** | Instrument (VST3i / AU / CLAP / Standalone) | Auf eine Instrumentenspur legen und in der Piano Roll oder per MIDI-Keyboard spielen. 105 Factory-Presets in 13 Kategorien: Pad, Drone, Texture, Keys, Bass, Atmos, Lead, Pluck, Arp, Cinematic, Lo-Fi, Vocal, Experimental |
-| **drONE FX** | Effekt (VST3 / AU / CLAP) | Als Insert im Mixer auf jede Spur, jeden Bus oder Return. 69 Factory-Presets in 11 Kategorien: Cloud, Space, Freeze, Character, Spectral, Tape, Echo, Vocal, Guitar, Drums, Cinematic |
+| **drONE** | Instrument (VST3i / AU / CLAP / Standalone) | Auf eine Instrumentenspur legen und in der Piano Roll oder per MIDI-Keyboard spielen. 608 Factory-Presets in 13 Kategorien: Pad, Drone, Texture, Keys, Bass, Atmos, Lead, Pluck, Arp, Cinematic, Lo-Fi, Vocal, Experimental |
+| **drONE FX** | Effekt (VST3 / AU / CLAP) | Als Insert im Mixer auf jede Spur, jeden Bus oder Return. 406 Factory-Presets in 11 Kategorien: Cloud, Space, Freeze, Character, Spectral, Tape, Echo, Vocal, Guitar, Drums, Cinematic |
 
 ![drONE](docs/shots/01_drONE_day.png)
 ![drONE FX](docs/shots/03_drONE_FX_day.png)
@@ -39,7 +39,8 @@ Ausführliches Handbuch: [`docs/drONE Handbuch.pdf`](docs/drONE%20Handbuch.pdf)
 
 ## Neu in 1.2
 
-- **Bedienung**: STOP-Taste gegen überlappende Ausklänge (auch in den Lite-Versionen), Preset-Auswahl als Menü nach Kategorien plus eigene Library-Taste, Würfel-Symbol mit Animation, deutlichere Einklapp-Tasten (Pfeil nach oben, eingeklappt: Pfeil nach unten mit SHOW), Logo führt zur Startseite und reagiert auf den Klang, Kabel sitzen genau in den Buchsen, Oszilloskop ohne überlappende Anzeige.
+- **Über 1000 Factory-Presets**: drONE hat jetzt 608, drONE FX 406 Presets in denselben Kategorien. Die neuen sind Variationen und Mischungen der handgebauten Presets jeder Kategorie (`tools/gen_presets.py`), jedes einzeln auf Lautstärke eingemessen und auf NaN/Stille geprüft.
+- **Bedienung**: Einklapp-Tasten entfernt, STOP-Taste gegen überlappende Ausklänge (auch in den Lite-Versionen), Preset-Auswahl als Menü nach Kategorien plus eigene Library-Taste, Würfel-Symbol mit Animation, Logo führt zur Startseite und reagiert auf den Klang, Kabel sitzen genau in den Buchsen, Oszilloskop ohne überlappende Anzeige.
 - **CLAP-Format** für alle vier Plugins (Bitwig, Reaper, FL Studio 2024+ und weitere), gebaut mit [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions).
 - **Audio Unit** für alle vier Plugins (Logic Pro, GarageBand, MainStage), bei jedem Build mit Apples `auval` geprüft.
 - **Presets teilen**: `SAVE` öffnet ein Menü mit *Preset exportieren* (eine `.drone`-Datei zum Verschicken), *Presets importieren* (`.drone`-Dateien oder ein `.zip`-Pack), *Alle eigenen Presets als Pack exportieren* und *Preset-Ordner zeigen*. `.drone`- und `.zip`-Dateien lassen sich auch einfach aufs Plugin ziehen; der Preset-Browser hat dafür die Taste `IMPORT`. Jede Datei weiß, ob sie für drONE oder drONE FX ist, falsche werden übersprungen.
@@ -55,7 +56,6 @@ Ausführliches Handbuch: [`docs/drONE Handbuch.pdf`](docs/drONE%20Handbuch.pdf)
 - **Klang**: Raumtypen Hall/Plate/Room/Cathedral mit Ducking, Tape-Echo (sync), Tape/Lo-Fi (Wow, Flutter, Sättigung, Hiss, Crackle, Age) mit VU-Meter, Spectral Freeze, Arpeggiator + Akkord-Modus, Mono/Legato mit Glide, Sidechain-Eingang in drONE FX.
 - **Bedienung**: Undo/Redo, A/B-Vergleich, Würfel mit Sperren, Info-Leiste mit Erklärungen.
 - **Key Detector** (Seite KEY): erkennt Grundton, Tonleiter und Stimmung (A4 in Hz, Cent zu 440 Hz) der gespielten Melodie und schickt sie per Knopfdruck an die Pitchmap (neuer Regler A4 REF). drONE FX analysiert das Eingangssignal, das Instrument die gespielten Noten.
-- **Module einklappen**: jedes Modul (Source, Scope, Texture, Seiten, Klaviatur) hat eine Taste "-"; die übrigen werden größer, ganze Reihen verkleinern das Fenster. Wird mit dem Projekt gespeichert.
 - **Skins**: Classic, Night, Ivory, Navy, Moss, Oxblood, Arctic (pro Plugin gespeichert). drONE FX hat eine eigene Anordnung (Scope links, breite Prozessor-Platte) und startet im Ivory-Skin.
 - **Release**: Installer für Windows (Inno Setup), macOS (.pkg, optional signiert und notarisiert) und Linux; Qualitätsstufen Eco/HQ/Ultra mit Oversampling, CPU-Anzeige.
 

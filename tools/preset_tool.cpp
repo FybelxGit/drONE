@@ -5,6 +5,7 @@
 #include "shared/ParamDefs.h"
 #include "shared/FactoryPresets.h"
 #include <chrono>
+#include <cstdlib>
 #include <cstdio>
 #include <map>
 #include <string>
@@ -115,6 +116,15 @@ int main (int argc, char** argv)
             const Result a = run (pr, synth, nullptr, 0.0f, true);           // measure at 0 dB
             const double tgt = synth ? target : a.inDb;   // FX: match the input's loudest second
             const float trim = (float) std::clamp (tgt - a.rmsDb, -24.0, 12.0);
+            if (std::getenv ("PRESET_CSV"))
+            {   // machine-readable loudness trims for tools/gen_presets.py (one render per preset)
+                const bool drop = a.bad > 0 || a.rmsDb < -50.0 || (tgt - a.rmsDb) > 12.0 || (tgt - a.rmsDb) < -24.0 || a.cpu > 0.8;
+                if (drop) std::printf ("%s\t%s\tdrop\t%.1f dB, NaN %ld, %.0f%% RT\n", synth ? "synth" : "fx", pr.name, a.rmsDb, a.bad, a.cpu * 100.0);
+                else      std::printf ("%s\t%s\t%.1f\n", synth ? "synth" : "fx", pr.name, trim);
+                std::fflush (stdout);
+                totalBad += 0;
+                continue;
+            }
             const Result r = run (pr, synth, wavDir, out, false);           // as stored
             totalBad += a.bad + r.bad;
             std::printf ("%-20s %-9s raw %6.1f dB | stored %6.1f dB peak %.2f | suggest out %+5.1f | NaN %ld | %.0f%% RT\n",

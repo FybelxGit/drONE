@@ -257,7 +257,6 @@ private:
         { setBounds (d); }
         void paint (juce::Graphics&) override;
         DroneEditor& ed; int index, row; juce::Rectangle<int> design; juce::String name;
-        IconButton fold { IconButton::Kind::Fold, "Fold", "" };
     };
     /** What is left of a folded module: an aluminium rail with its name; click to unfold. */
     struct Rail : public juce::Component

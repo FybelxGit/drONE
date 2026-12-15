@@ -77,8 +77,9 @@ int main (int argc, char** argv)
         for (int pr = 0; pr < inst->getNumPrograms(); ++pr)
         {
             inst->setCurrentProgram (pr);
-            const double db = runBlocks (*inst, 48000.0, 512, 4.0, synth, bad);
-            std::printf ("  [%2d] %-32s %6.1f dB RMS\n", pr, inst->getProgramName (pr).toRawUTF8(), db);
+            // large libraries (drONE ~600, drONE FX ~400 programs): a shorter run per program keeps CI fast
+            const double db = runBlocks (*inst, 48000.0, 512, inst->getNumPrograms() > 100 ? 1.5 : 4.0, synth, bad);
+            if (inst->getNumPrograms() <= 100 || db <= -60.0) std::printf ("  [%3d] %-32s %6.1f dB RMS\n", pr, inst->getProgramName (pr).toRawUTF8(), db);
             CHECK (db > -60.0, "program is silent");
         }
         // odd block sizes and sample rates

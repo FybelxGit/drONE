@@ -26,11 +26,22 @@ inline std::vector<PresetDef> groupByCategory (std::vector<PresetDef> v)
     return v;
 }
 
+inline std::vector<PresetDef> withExtra (std::vector<PresetDef> v, std::vector<PresetDef> extra)
+{
+    v.insert (v.end(), extra.begin(), extra.end());
+    return v;
+}
+} // namespace drone
+
+#include "FactoryPresetsExtra.h"   // ~830 generated variations (tools/gen_presets.py)
+
+namespace drone
+{
 // chord: 0 Octaves 1 Fifths 2 Major 3 Minor 4 Sus 5 Maj9 | scale: 0 Free 1 Chrom 2 Maj 3 Min 4 Penta 5 Dorian
 // shimPitch: 0 Octave 1 Fifth 2 Twelfth | wave: 0 sine 1 tri 2 saw 3 square (continuous morph)
 inline const std::vector<PresetDef>& synthPresets()
 {
-    static const std::vector<PresetDef> p = groupByCategory ({
+    static const std::vector<PresetDef> p = groupByCategory (withExtra ({
         { "Init", "Init", { { "out", 0.5f }, { "one", 0.5f } } },
 
         // ---------------- PAD ----------------
@@ -284,13 +295,13 @@ inline const std::vector<PresetDef>& synthPresets()
             { "gSize", 200 }, { "density", 40 }, { "shimmer", 0.4f }, { "decay", 22 }, { "mix", 0.7f }, { "attack", 1.5f }, { "releaseEnv", 6 }, { "one", 0.65f } } },
         { "Alien Choir", "Experimental", { { "out", 0.3f }, { "waveA", 2 }, { "unisonA", 5 }, { "vowel", 2.5f }, { "vowelAmt", 1 }, { "formant", 11 }, { "warp", 1.5f }, { "shiftHz", -25 }, { "harmony", 0.6f },
             { "chord", 4 }, { "decay", 25 }, { "mix", 0.7f }, { "attack", 2 }, { "releaseEnv", 7 }, { "one", 0.65f } } },
-    });
+    }, synthPresetsExtra()));
     return p;
 }
 
 inline const std::vector<PresetDef>& fxPresets()
 {
-    static const std::vector<PresetDef> p = groupByCategory ({
+    static const std::vector<PresetDef> p = groupByCategory (withExtra ({
         { "Init", "Init", { { "out", 3.5f },} },
         { "Soft Cloud", "Cloud", { { "out", 2.5f }, { "one", 0.5f } } },
         { "Granular Haze", "Cloud", { { "out", 3.0f }, { "gSize", 150 }, { "density", 60 }, { "posScatter", 0.5f }, { "pitchScatter", 0.3f }, { "one", 0.55f } } },
@@ -371,7 +382,7 @@ inline const std::vector<PresetDef>& fxPresets()
         { "Distant Memory", "Cinematic", { { "out", 4.0f }, { "one", 0.6f }, { "lpf", 3000 }, { "tapeWow", 0.3f }, { "decay", 25 }, { "stretch", 4 }, { "damp", 2500 } } },
         { "Tension Rise", "Cinematic", { { "out", 3.4f }, { "one", 0.6f }, { "shiftHz", 9 }, { "thresh", -48 }, { "gRange", 40 }, { "motion", 0.7f }, { "decay", 20 } } },
         { "Underworld", "Cinematic", { { "out", 5.1f }, { "one", 0.7f }, { "transpose", -12 }, { "formant", -10 }, { "damp", 1500 }, { "spaceType", 3 }, { "decay", 35 } } },
-    });
+    }, fxPresetsExtra()));
     return p;
 }
 } // namespace drone

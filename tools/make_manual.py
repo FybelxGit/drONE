@@ -119,7 +119,7 @@ s += [P("In beiden läuft das Signal durch dieselbe Kette: Granular-Engine, Spek
 s += [table([
     ("Formate", "VST3 und CLAP (Windows, macOS, Linux), Audio Unit (macOS), Standalone"),
     ("Fenster", "drONE 960 x 798 Pixel, drONE FX 960 x 670 Pixel; frei skalierbar von 70 bis 200 Prozent (Ecke unten rechts ziehen)"),
-    ("Presets", "105 Werkspresets drONE (13 Kategorien), 69 Werkspresets drONE FX (11 Kategorien), je 16 Drone-Charaktere in den Lite-Versionen, eigene Presets unbegrenzt"),
+    ("Presets", "608 Werkspresets drONE (13 Kategorien), 406 Werkspresets drONE FX (11 Kategorien), zusammen über 1000, je 16 Drone-Charaktere in den Lite-Versionen, eigene Presets unbegrenzt"),
     ("Latenz", "abhängig von der FFT-Größe (0,75 x FFT-Größe in Samples), wird dem Host automatisch gemeldet"),
 ])]
 s += [Spacer(1, 6), Paragraph("Installation", h2)]
@@ -155,12 +155,6 @@ s += [P("Der Schalter <b>SKIN</b> unten rechts öffnet die Farbschemata: Classic
         "drONE FX mit dem hellen Ivory-Gehäuse, damit man beide im Projekt sofort auseinanderhält.")]
 s += [shot("Skins_drONE.png", "Abb. 2a: Alle Skins von drONE.")]
 s += [shot("02_drONE_night.png", "Abb. 2: drONE in der Nachtversion.")]
-s += [Paragraph("Module einklappen", h2)]
-s += [P("Jedes Modul hat oben rechts eine kleine Taste <b>-</b>: SOURCE, SCOPE und TEXTURE (in drONE FX SCOPE und PROCESSOR), "
-        "die Seiten (PAGES) und die Klaviatur. Ein eingeklapptes Modul wird zu einer schmalen Aluminiumleiste mit seinem Namen; "
-        "ein Klick darauf klappt es wieder auf. Die übrigen Module rücken zusammen und werden größer, soweit Platz ist. "
-        "Werden ganze Reihen eingeklappt, wird das Fenster entsprechend niedriger. Die Anordnung wird mit dem Projekt gespeichert.")]
-s += [shot("Folding_overview.png", "Abb. 2b: Oben links ohne Klaviatur, oben rechts nur die beiden Knopf-Platten (vergrößert), unten links nur die Seiten, unten rechts drONE FX ohne Oszilloskop.")]
 s += [PageBreak()]
 s += [shot("03_drONE_FX_day.png", "Abb. 3: drONE FX hat eine eigene Anordnung: das Oszilloskop links, eine breite Prozessor-Platte mit GRAIN und SPACE rechts, Eingangsbuchsen für Audio und Sidechain.")]
 s += [shot("04_drONE_FX_night.png", "Abb. 4: drONE FX in der Nachtversion.")]

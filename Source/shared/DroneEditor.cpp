@@ -560,9 +560,9 @@ void PresetBar::resized()
 {
     const int y = 8, h = getHeight() - 16;
     undoB.setBounds (176, y, 46, h); redoB.setBounds (224, y, 46, h);
-    segArea = { 280, y, 38, h };
-    libraryB.setBounds (322, y, 28, h);
-    nameArea = { 352, y, 222, h };
+    segArea = { 278, y, 50, h };
+    libraryB.setBounds (332, y, 28, h);
+    nameArea = { 362, y, 212, h };
     prev.setBounds (nameArea.getRight() + 2, y, 22, h);
     next.setBounds (prev.getRight(), y, 22, h);
     stopB.setBounds (next.getRight() + 6, y, 28, h);
@@ -591,7 +591,7 @@ void PresetBar::paint (juce::Graphics& g)
     const double now = exportMode() ? 0.0 : logoTime;
     drawLogo (g, { 18.0f, 9.0f, 150.0f, (float) getHeight() - 18.0f }, pal, ! proc.synth,
               juce::jlimit (0.0f, 1.0f, 0.08f + 0.45f * one + 0.4f * level), now);
-    DroneLookAndFeel::draw7Seg (g, segArea.toFloat(), juce::String (proc.presets.getCurrentIndex() + 1).paddedLeft ('0', 2), pal);
+    DroneLookAndFeel::draw7Seg (g, segArea.toFloat(), juce::String (proc.presets.getCurrentIndex() + 1).paddedLeft ('0', 3), pal);
     const auto n = nameArea.toFloat();
     g.setColour (juce::Colour (0xff0c0c0c)); g.fillRect (n);
     g.setColour (juce::Colour (0xff3a3835)); g.drawRect (n, 1.0f);
@@ -1497,14 +1497,8 @@ void DroneEditor::buildSections()
     for (auto& sec : sections)
     {
         auto* s2 = sec.get();
-        s2->fold.getProperties().set ("style", "small");
-        s2->fold.setInk (juce::Colour (0xffc22a18));
-        s2->fold.setTooltip ("Fold " + s2->name + " away (the other modules get more room). Click its rail to bring it back.");
-        s2->fold.onClick = [this, s2] { toggleSection (s2->index); };
-        s2->addAndMakeVisible (s2->fold);
-        const auto fp = defs[(size_t) s2->index].fold;
-        s2->fold.setBounds (fp.x - 6, fp.y - 2, 28, 18);
-        s2->fold.toFront (false);
+        // no fold keys on the panel any more; a module that is still folded (older sessions) shows its rail,
+        // and a click on the rail brings it back
         auto rail = std::make_unique<Rail> (s2->name, s2->row == 0);
         rail->setComponentID ("rail");
         rail->onClick = [this, s2] { toggleSection (s2->index); };
