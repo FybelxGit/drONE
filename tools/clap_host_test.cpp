@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 #if defined(_WIN32)
+ #define NOMINMAX
+ #define WIN32_LEAN_AND_MEAN
  #include <windows.h>
  static void* openLib (const char* p) { return (void*) LoadLibraryA (p); }
  static void* sym (void* h, const char* n) { return (void*) GetProcAddress ((HMODULE) h, n); }
