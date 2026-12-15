@@ -1,6 +1,6 @@
 **drONE** – freie Ambient-Drone-Plugins: drONE (Instrument), drONE FX (Effekt), drONE Lite und drONE FX Lite.
 
-**Neu in 1.2:** CLAP-Versionen für alle vier Plugins, Audio Units für Logic Pro und GarageBand, Presets als Datei oder Pack teilen und importieren, Drone als WAV rendern (drONE) bzw. Audiodatei durch drONE FX rendern.
+**Neu in 1.2:** STOP-Taste gegen überlappende Ausklänge, Preset-Menü nach Kategorien mit Library-Taste, Würfel-Animation, deutlichere Einklapp-Tasten, Logo reagiert auf den Klang. CLAP-Versionen für alle vier Plugins, Audio Units für Logic Pro und GarageBand, Presets als Datei oder Pack teilen und importieren, Drone als WAV rendern (drONE) bzw. Audiodatei durch drONE FX rendern.
 
 - **Windows:** `drONE-…-Windows-Setup.exe` herunterladen und ausführen. Die Plugins landen als VST3 in `C:\Program Files\Common Files\VST3` und als CLAP in `C:\Program Files\Common Files\CLAP`. Ohne Installer: `drONE-…-Windows-Portable.zip`.
 - **macOS:** `drONE-…-macOS.pkg` öffnen (VST3, AU, CLAP).

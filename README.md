@@ -39,6 +39,7 @@ Ausführliches Handbuch: [`docs/drONE Handbuch.pdf`](docs/drONE%20Handbuch.pdf)
 
 ## Neu in 1.2
 
+- **Bedienung**: STOP-Taste gegen überlappende Ausklänge (auch in den Lite-Versionen), Preset-Auswahl als Menü nach Kategorien plus eigene Library-Taste, Würfel-Symbol mit Animation, deutlichere Einklapp-Tasten (Pfeil nach oben, eingeklappt: Pfeil nach unten mit SHOW), Logo führt zur Startseite und reagiert auf den Klang, Kabel sitzen genau in den Buchsen, Oszilloskop ohne überlappende Anzeige.
 - **CLAP-Format** für alle vier Plugins (Bitwig, Reaper, FL Studio 2024+ und weitere), gebaut mit [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions).
 - **Audio Unit** für alle vier Plugins (Logic Pro, GarageBand, MainStage), bei jedem Build mit Apples `auval` geprüft.
 - **Presets teilen**: `SAVE` öffnet ein Menü mit *Preset exportieren* (eine `.drone`-Datei zum Verschicken), *Presets importieren* (`.drone`-Dateien oder ein `.zip`-Pack), *Alle eigenen Presets als Pack exportieren* und *Preset-Ordner zeigen*. `.drone`- und `.zip`-Dateien lassen sich auch einfach aufs Plugin ziehen; der Preset-Browser hat dafür die Taste `IMPORT`. Jede Datei weiß, ob sie für drONE oder drONE FX ist, falsche werden übersprungen.
@@ -86,7 +87,7 @@ Die Latenz ist 0,75 × FFT-Größe und wird bei jedem Wechsel an den Host gemeld
 - **drONE FX**: Fenster 960×670 px, dieselbe Texturkette für beliebiges Audio, mit latenzkompensiertem Dry/Wet.
 - **drONE** (großer Regler im Display): Instrument = roher Synth ↔ Grain-Wolke; FX = Dry ↔ Wet.
 - **Display**: In den Glaskreis klicken und ziehen. X = Textur (glatt → körnig), Y = Raum (nah → weit). Bewegt 11 Parameter gleichzeitig.
-- **Presets**: Pfeile `< >` blättern, Klick auf den Namen öffnet den Preset-Browser, `SAVE` öffnet das Menü zum Speichern, Exportieren, Importieren und Rendern. Eigene Presets liegen in `Dokumente/drONE/Presets/`, Renderings in `Dokumente/drONE/Renders/`. Die Factory-Presets erscheinen auch in der Programmliste des Hosts.
+- **Presets**: Pfeile `< >` blättern, Klick auf den Namen öffnet ein Menü nach Kategorien, die Taste mit dem Buchsymbol die große Library (Suche, Tags, Favoriten). Das Quadrat (**STOP**) schneidet alle Ausklänge sofort ab, der Würfel würfelt einen neuen Klang, ein Klick aufs Logo führt zurück zur Startseite, `SAVE` öffnet das Menü zum Speichern, Exportieren, Importieren und Rendern. Eigene Presets liegen in `Dokumente/drONE/Presets/`, Renderings in `Dokumente/drONE/Renders/`. Die Factory-Presets erscheinen auch in der Programmliste des Hosts.
 
 ## Fertige Plugins bauen (ohne lokale Toolchain)
 

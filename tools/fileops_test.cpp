@@ -146,6 +146,30 @@ int main (int argc, char** argv)
     ok = fileops::renderOffline (fx, rf, prog, err, secs);
     check (! ok && err.contains ("audio"), "drONE FX: a non-audio file is refused (" + err + ")");
 
+    // ---- STOP key: a ringing drone (long release + reverb) is silent right after panic()
+    {
+        ps.load (findPreset (ps, "Monolith"));
+        synth.setRateAndBufferSizeDetails (48000.0, 512);
+        synth.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (1, 48, (juce::uint8) 100), 0);
+        for (int i = 0; i < 200; ++i) { buf.clear(); synth.processBlock (buf, midi); midi.clear(); }
+        midi.addEvent (juce::MidiMessage::noteOff (1, 48), 0);
+        buf.clear(); synth.processBlock (buf, midi); midi.clear();
+        buf.clear(); synth.processBlock (buf, midi);
+        const float ringing = buf.getMagnitude (0, 512);
+        synth.panic();
+        float after = 0.0f;
+        for (int i = 0; i < 4; ++i) { buf.clear(); synth.processBlock (buf, midi); after = std::max (after, buf.getMagnitude (0, 512)); }
+        check (ringing > 0.01f && after < 1.0e-4f, "STOP: tail " + juce::String (juce::Decibels::gainToDecibels (ringing), 1) + " dB -> "
+                                                     + juce::String (juce::Decibels::gainToDecibels (after, -200.0f), 1) + " dB");
+        midi.addEvent (juce::MidiMessage::noteOn (1, 50, (juce::uint8) 100), 0);
+        float again = 0.0f;
+        for (int i = 0; i < 60; ++i) { buf.clear(); synth.processBlock (buf, midi); midi.clear(); again = std::max (again, buf.getMagnitude (0, 512)); }
+        check (again > 0.01f, "plays normally after STOP");
+        synth.releaseResources();
+    }
+
     // ---- UI: the preset browser with its IMPORT key, as a picture to look at
     for (auto* pr : { &synth, &fx })
     {

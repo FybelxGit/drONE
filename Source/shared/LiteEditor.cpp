@@ -37,6 +37,9 @@ LiteEditor::LiteEditor (ProcessorBase& p) : AudioProcessorEditor (&p), proc (p),
     prevB.onClick = [this] { step (-1); };
     nextB.onClick = [this] { step (1); };
     prevB.setTooltip ("Previous drone character"); nextB.setTooltip ("Next drone character");
+    content.addAndMakeVisible (stopB);
+    stopB.setBounds (nextB.getRight() + 8, nameBox.getY() - 1, 26, nameBox.getHeight() + 3);
+    stopB.onClick = [this] { proc.panic(); };
     proc.liteProgramChanged.addChangeListener (this);
     setResizable (true, true);
     getConstrainer()->setFixedAspectRatio ((double) W / (double) H);
@@ -64,7 +67,16 @@ void LiteEditor::showMenu()
 
 void LiteEditor::resized() { content.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) W)); bg = {}; }
 void LiteEditor::paint (juce::Graphics&) {}
-void LiteEditor::timerCallback() { content.repaint (0, 20, W, 110); }
+void LiteEditor::timerCallback()
+{
+    const float target = proc.getOutputLevel();
+    level += (target - level) * (target > level ? 0.45f : 0.08f);
+    const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    const double dt = lastTick > 0.0 ? juce::jlimit (0.0, 0.2, now - lastTick) : 0.0;
+    lastTick = now;
+    logoTime += dt * (0.6 + 2.4 * (double) level);
+    content.repaint (0, 20, W, 76);
+}
 
 void LiteEditor::renderBackground (juce::Graphics& g, float scale)
 {
@@ -122,8 +134,9 @@ void LiteEditor::Content::paint (juce::Graphics& g)
         g.drawText (e.proc.getProgramName (i).toUpperCase(), n.withTrimmedLeft (26.0f).withTrimmedRight (6.0f), juce::Justification::centred);
     }
     const float amount = (float) e.knob.valueToProportionOfLength (e.knob.getValue());
-    const double t = (juce::Time::getMillisecondCounterHiRes() - e.t0) / 1000.0;
-    e.logo->draw (g, { (float) W * 0.5f - e.logo->getWidth() * 0.5f - 20.0f, 40.0f }, 0.12f + 0.88f * amount, t);
+    // the knob dissolves the logo; the sound blows extra dust off and makes it drift faster
+    e.logo->draw (g, { (float) W * 0.5f - e.logo->getWidth() * 0.5f - 20.0f, 40.0f },
+                  juce::jlimit (0.0f, 1.0f, 0.10f + 0.72f * amount + 0.35f * e.level), exportMode() ? 0.0 : e.logoTime);
     // power lamp
     DroneLookAndFeel::drawLed (g, { (float) W - 50.0f, 28.0f }, 9.0f, true, e.lnf->pal);
     // the knob's shadow on the plate

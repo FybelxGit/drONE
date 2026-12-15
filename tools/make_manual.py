@@ -169,8 +169,16 @@ s += [PageBreak()]
 # 3 ---------------------------------------------------------------
 s += [Paragraph("3  Presets, Undo, A/B und Würfel", h1)]
 s += [shot("12_topbar.png", "Abb. 5: Die Preset-Leiste.")]
-s += [Paragraph("Preset-Browser", h2)]
-s += [P("Ein Klick auf den Preset-Namen oder die rote Nummer öffnet den Browser. Links stehen die Kategorien und "
+s += [P("Die Leiste von links nach rechts: das <b>drONE-Logo</b> (Klick führt zurück zur Startseite: Library zu, erste Seite "
+        "des Decks; der Staub des Logos bewegt sich mit dem Klang), <b>UNDO</b>/<b>REDO</b>, die rote Preset-Nummer, die "
+        "<b>Library-Taste</b> (Buchsymbol), der <b>Preset-Name</b>, die Pfeile, die <b>STOP-Taste</b> (Quadrat), <b>SAVE</b>, "
+        "<b>A</b>/<b>B</b>/<b>A&gt;B</b>, der <b>Würfel</b> und <b>LOCKS</b>.")]
+s += [P("Ein Klick auf den Preset-Namen öffnet ein Auswahlmenü: oben <i>Open library</i>, darunter die Favoriten und je "
+        "Kategorie ein Untermenü mit ihren Presets. <b>STOP</b> schneidet alle Stimmen und Ausklänge (Hall, Echo, Tape, "
+        "Grains) sofort ab, damit sich der alte und der neue Klang nicht überlagern, wenn man das Preset wechselt. "
+        "Das funktioniert auch in den Lite-Versionen (Quadrat rechts neben dem Charakter-Namen).")]
+s += [Paragraph("Preset-Library", h2)]
+s += [P("Die Library-Taste öffnet die große Ansicht. Links stehen die Kategorien und "
         "<b>Favorites</b>, oben ein Suchfeld und die Tags. Die Tags (Dark, Bright, Moving, Long, Grainy, Smooth, Shimmer, "
         "Tuned, Vocal, Lo-Fi) werden aus den Einstellungen jedes Presets abgeleitet, auch für eigene Presets.")]
 s += [table([
@@ -244,7 +252,7 @@ s += [P("Jede Reglerbewegung kommt in den Undo-Verlauf. <b>UNDO</b> und <b>REDO<
         "und vor. <b>A</b> und <b>B</b> sind zwei vollständige Klangspeicher: Man stellt in A einen Klang ein, wechselt zu B, "
         "probiert etwas anderes und vergleicht per Klick. <b>A&gt;B</b> kopiert den aktuellen Speicher in den anderen.")]
 s += [Paragraph("Würfel mit Sperren", h2)]
-s += [P("<b>DICE</b> erzeugt einen neuen Klang in sinnvollen Grenzen. Unter <b>LOCKS</b> wählt man, welche Bereiche der "
+s += [P("Der <b>Würfel</b> erzeugt einen neuen Klang (er rollt dabei kurz) in sinnvollen Grenzen. Unter <b>LOCKS</b> wählt man, welche Bereiche der "
         "Würfel verändern darf: Quelle, Filter und Hüllkurven, Textur, Spektral, Raum/Echo/Tape, Modulation. "
         "Gesperrte Bereiche bleiben unverändert; die Anzahl steht rechts neben dem Schalter. Ein Würfelwurf lässt "
         "sich mit Undo zurücknehmen.")]
@@ -381,7 +389,8 @@ s += [P("Beide Plugins gibt es zusätzlich als Lite-Version mit nur einem Regler
 s += [table([
     ("drONE Lite", "Instrument. Ganz links ein trockener, direkt spielbarer Synth-Ton; ganz rechts eine schwebende Fläche mit langem Raum und Tape-Bewegung."),
     ("drONE FX Lite", "Effekt. Ganz links fast trocken mit kurzem Raum; ganz rechts eine endlose, gestreckte Wolke aus dem Eingangssignal."),
-    ("Logo", "Das drONE-Logo zerfällt von links nach rechts zu Staub. Je weiter der Regler aufgedreht ist, desto mehr löst es sich auf."),
+    ("Logo", "Das drONE-Logo zerfällt von links nach rechts zu Staub. Je weiter der Regler aufgedreht ist und je lauter der Klang, desto mehr löst es sich auf und desto schneller treibt der Staub."),
+    ("Stop", "Die Taste mit dem Quadrat neben dem Namen schneidet den Ausklang sofort ab."),
 ])]
 s += [shot("lite_synth_85.png", "Abb. 23a: drONE Lite, Regler bei 85 %.", width=CW * 0.62)]
 s += [shot("lite_fx_15.png", "Abb. 23b: drONE FX Lite, Regler bei 15 %.", width=CW * 0.62)]

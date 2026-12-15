@@ -378,6 +378,11 @@ void ProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     juce::ScopedNoDenormals noDenormals;
     const int total = buffer.getNumSamples();
     juce::AudioProcessLoadMeasurer::ScopedTimer loadTimer (loadMeasurer, total);
+    if (panicPending.exchange (false, std::memory_order_acq_rel))
+    {   // STOP key: start from silence (same sizes as before, so the buffers are only cleared, not reallocated)
+        prepareToPlay (sampleRateHz, maxBlock);
+        midi.clear();
+    }
     if (lite)
     {   // glide the whole sound along with the drONE knob (about 60 ms)
         const float target = liteAmount->load();
@@ -554,6 +559,24 @@ static int lockGroupOf (const std::string& id)
         || id == "tilt" || id == "motion" || id == "tame" || id == "blur" || id == "fftSize") return ProcessorBase::LockSpectral;
     if (starts ("lfo") || starts ("rnd")) return ProcessorBase::LockMod;
     return ProcessorBase::LockSpace;
+}
+
+void ProcessorBase::panic()
+{
+    keyboardState.allNotesOff (0);
+    // done at the start of the next audio block, on the audio thread: not every plug-in wrapper (CLAP)
+    // holds the callback lock while processing, so resetting from here could race with the audio
+    panicPending.store (true, std::memory_order_release);
+}
+
+float ProcessorBase::getOutputLevel() const noexcept
+{
+    std::array<float, 512> buf {};
+    readScope (buf.data(), (int) buf.size());
+    double ss = 0.0;
+    for (float v : buf) ss += (double) v * (double) v;
+    const float db = juce::Decibels::gainToDecibels ((float) std::sqrt (ss / (double) buf.size()), -100.0f);
+    return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
 }
 
 void ProcessorBase::randomise()

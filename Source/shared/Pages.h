@@ -144,6 +144,10 @@ private:
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     juce::StringArray tagsFor (int entryIndex) const;
     juce::File favFile() const;
+public:
+    /** favourites shared by browser and drop-down: "Synth|name" / "FX|name" */
+    static juce::StringArray readFavourites();
+private:
     void loadFavs(); void saveFavs();
     juce::String favKey (int entryIndex) const;
 

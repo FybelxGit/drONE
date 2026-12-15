@@ -3,6 +3,7 @@
 #include "DroneLookAndFeel.h"
 #include "Displays.h"
 #include "Pages.h"
+#include "IconButton.h"
 
 namespace drone
 {
@@ -86,8 +87,9 @@ private:
     bool synth;
 };
 
-/** Top bar: logo, undo/redo, 7-segment program number, preset name (opens the browser), browse, save, A/B, dice. */
-class PresetBar : public juce::Component, private juce::ChangeListener, private juce::Timer
+/** Top bar: logo (click = home), undo/redo, 7-segment program number, library key, preset name (drop-down by category),
+    browse, stop, save, A/B, dice. */
+class PresetBar : public juce::Component, public juce::SettableTooltipClient, private juce::ChangeListener, private juce::Timer
 {
 public:
     PresetBar (ProcessorBase&, const Palette&);
@@ -95,18 +97,26 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
-    std::function<void()> onOpenBrowser;
+    void mouseMove (const juce::MouseEvent&) override;
+    std::function<void()> onOpenBrowser, onHome;
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { repaint(); }
     void timerCallback() override;
     void askSave();
     void diceMenu();
+    void presetMenu();
+    juce::Rectangle<int> logoArea() const { return { 14, 6, 158, getHeight() - 12 }; }
     ProcessorBase& proc;
     const Palette& pal;
     juce::TextButton undoB { "UNDO" }, redoB { "REDO" }, prev { "<" }, next { ">" }, save { "SAVE" },
-                     a { "A" }, b { "B" }, copy { "A>B" }, dice { "DICE" }, locksB { "LOCKS" };
+                     a { "A" }, b { "B" }, copy { "A>B" }, locksB { "LOCKS" };
+    IconButton libraryB { IconButton::Kind::Library, "Library", "Open the preset library (search, tags, favourites)" },
+               stopB { IconButton::Kind::Stop, "Stop", "Stop all sound now: cuts the long drone tails (before you pick the next preset)" },
+               dice { IconButton::Kind::Dice, "Dice", "Roll the dice: randomise all unlocked sections" };
     juce::Rectangle<int> nameArea, segArea;
     int tick = 0;
+    float level = 0.0f;          // smoothed output level, moves the dust logo
+    double logoTime = 0.0, lastTick = 0.0;
 };
 
 /** Lower section: two rows of page keys on an aluminium strip, the active page as a module plate. */
@@ -247,7 +257,7 @@ private:
         { setBounds (d); }
         void paint (juce::Graphics&) override;
         DroneEditor& ed; int index, row; juce::Rectangle<int> design; juce::String name;
-        juce::TextButton fold { "-" };
+        IconButton fold { IconButton::Kind::Fold, "Fold", "" };
     };
     /** What is left of a folded module: an aluminium rail with its name; click to unfold. */
     struct Rail : public juce::Component

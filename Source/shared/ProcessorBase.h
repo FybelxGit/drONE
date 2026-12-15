@@ -92,6 +92,11 @@ public:
     enum LockGroup { LockSource, LockFilterEnv, LockTexture, LockSpectral, LockSpace, LockMod, NumLocks };
     std::array<bool, NumLocks> locks {};
     void randomise();
+    /** Silence now: every voice, the arpeggiator, reverb, echo, tape, grain and spectral buffers are cleared,
+        held keys are released. For the long drone tails (e.g. before choosing another preset). */
+    void panic();
+    /** output level for the UI, 0 (silence, -60 dBFS) .. 1 (0 dBFS), smoothed */
+    float getOutputLevel() const noexcept;
 
     // ---- samples ----
     bool loadAudioFile (const juce::File& f);   // instrument: sample oscillator, FX: capture buffer
@@ -160,6 +165,7 @@ private:
     int reportedLatency = -1;
     float lastOne = -1.0f, lastUiPitch = 0.0f, lastUiMod = 0.0f;
     std::atomic<int> activeVoices { 0 };
+    std::atomic<bool> panicPending { false };
 
     mutable juce::SpinLock gateLock;
     std::vector<float> gateSnapshot, levelSnapshot;

@@ -531,6 +531,11 @@ juce::File PresetBrowser::favFile() const
 {
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("drONE").getChildFile ("favorites.txt");
 }
+juce::StringArray PresetBrowser::readFavourites()
+{
+    auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("drONE").getChildFile ("favorites.txt");
+    auto a = juce::StringArray::fromLines (f.loadFileAsString()); a.removeEmptyStrings(); return a;
+}
 void PresetBrowser::loadFavs() { favs = juce::StringArray::fromLines (favFile().loadFileAsString()); favs.removeEmptyStrings(); }
 void PresetBrowser::saveFavs() { favFile().getParentDirectory().createDirectory(); favFile().replaceWithText (favs.joinIntoString ("\n")); }
 juce::String PresetBrowser::favKey (int e) const { return juce::String (proc.synth ? "Synth|" : "FX|") + proc.presets.getEntries()[e].name; }

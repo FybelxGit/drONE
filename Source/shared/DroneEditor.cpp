@@ -398,15 +398,6 @@ void Scope::paint (juce::Graphics& g)
     g.drawText ("a", juce::Rectangle<float> (11, 11).withCentre ({ cx, gr.getY() + 7 }), juce::Justification::centred);
     g.drawText ("b", juce::Rectangle<float> (11, 11).withCentre ({ gr.getRight() - 7, cy }), juce::Justification::centred);
 
-    // cursor readout box (bottom-left, as on the bench scope)
-    {
-        const juce::Rectangle<float> box (gr.getX() + 2, gr.getBottom() - 34, 98, 30);
-        g.setColour (juce::Colour (0xd0202c66)); g.fillRect (box);
-        g.setColour (juce::Colour (0xffe6ecff)); g.setFont (DroneLookAndFeel::mono (9.5f));
-        g.drawText ("X TEXTURE " + juce::String ((int) std::lround (px * 100)).paddedLeft (' ', 3) + "%", box.withHeight (15).translated (4, 1), juce::Justification::centredLeft);
-        g.drawText ("Y SPACE   " + juce::String ((int) std::lround (py * 100)).paddedLeft (' ', 3) + "%", box.withTrimmedTop (15).translated (4, -1), juce::Justification::centredLeft);
-    }
-
     // burn-in: the status text has been on this tube for years
     g.setFont (DroneLookAndFeel::mono (10.0f));
     g.setColour (juce::Colour (0x10a0ffa0));
@@ -513,11 +504,17 @@ void Cables::paint (juce::Graphics& g)
 // Preset bar
 PresetBar::PresetBar (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
 {
-    for (auto* b2 : { &undoB, &redoB, &prev, &next, &save, &a, &b, &copy, &dice, &locksB })
+    for (auto* b2 : std::initializer_list<juce::Button*> { &undoB, &redoB, &prev, &next, &save, &a, &b, &copy, &locksB, &libraryB, &stopB, &dice })
     {
         b2->getProperties().set ("style", "small");
         addAndMakeVisible (*b2);
     }
+    libraryB.onClick = [this] { if (onOpenBrowser) onOpenBrowser(); };
+    stopB.onClick = [this]
+    {
+        proc.panic();
+        if (auto* ed = findParentComponentOfClass<DroneEditor>()) ed->setInfo ("Stop", "All sound and tails cut.");
+    };
     prev.getProperties().set ("style", "flat"); next.getProperties().set ("style", "flat");
     a.setClickingTogglesState (true); b.setClickingTogglesState (true);
     a.setRadioGroupId (77); b.setRadioGroupId (77);
@@ -536,10 +533,10 @@ PresetBar::PresetBar (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
     a.onClick = [this] { proc.switchAB (0); repaint(); };
     b.onClick = [this] { proc.switchAB (1); repaint(); };
     copy.onClick = [this] { proc.copyABToOther(); };
-    dice.onClick = [this] { proc.randomise(); };
+    dice.onClick = [this] { dice.roll(); proc.randomise(); };
     locksB.onClick = [this] { diceMenu(); };
     undoB.setTooltip ("Undo"); redoB.setTooltip ("Redo"); copy.setTooltip ("Copy the current state to the other slot");
-    dice.setTooltip ("Randomise all unlocked sections"); locksB.setTooltip ("Choose which sections the dice may change");
+    locksB.setTooltip ("Choose which sections the dice may change");
     proc.presets.addChangeListener (this);
     startTimerHz (20);
 }
@@ -548,20 +545,30 @@ PresetBar::~PresetBar() { proc.presets.removeChangeListener (this); }
 void PresetBar::timerCallback()
 {
     if (++tick % 5 == 0) { undoB.setEnabled (proc.undo.canUndo()); redoB.setEnabled (proc.undo.canRedo()); }
-    if (! exportMode()) repaint (0, 0, 172, getHeight());   // the dust logo drifts
+    if (exportMode()) return;
+    // the dust logo breathes with the sound: louder = more dust, and it drifts faster
+    const float target = proc.getOutputLevel();
+    level += (target - level) * (target > level ? 0.45f : 0.08f);
+    const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    const double dt = lastTick > 0.0 ? juce::jlimit (0.0, 0.2, now - lastTick) : 0.0;
+    lastTick = now;
+    logoTime += dt * (0.6 + 2.4 * (double) level);
+    repaint (logoArea());
 }
 
 void PresetBar::resized()
 {
     const int y = 8, h = getHeight() - 16;
     undoB.setBounds (176, y, 46, h); redoB.setBounds (224, y, 46, h);
-    segArea = { 282, y, 40, h };
-    nameArea = { 326, y, 262, h };
-    prev.setBounds (nameArea.getRight() + 2, y, 24, h);
-    next.setBounds (prev.getRight(), y, 24, h);
-    save.setBounds (next.getRight() + 6, y, 48, h);
-    a.setBounds (save.getRight() + 14, y, 26, h); b.setBounds (a.getRight() + 2, y, 26, h); copy.setBounds (b.getRight() + 2, y, 38, h);
-    dice.setBounds (copy.getRight() + 14, y, 46, h); locksB.setBounds (dice.getRight() + 2, y, 50, h);
+    segArea = { 280, y, 38, h };
+    libraryB.setBounds (322, y, 28, h);
+    nameArea = { 352, y, 222, h };
+    prev.setBounds (nameArea.getRight() + 2, y, 22, h);
+    next.setBounds (prev.getRight(), y, 22, h);
+    stopB.setBounds (next.getRight() + 6, y, 28, h);
+    save.setBounds (stopB.getRight() + 4, y, 46, h);
+    a.setBounds (save.getRight() + 12, y, 24, h); b.setBounds (a.getRight() + 2, y, 24, h); copy.setBounds (b.getRight() + 2, y, 36, h);
+    dice.setBounds (copy.getRight() + 12, y, 32, h); locksB.setBounds (dice.getRight() + 2, y, 48, h);
 }
 
 static void drawLogo (juce::Graphics& g, juce::Rectangle<float> r, const Palette& pal, bool fx, float amount, double t)
@@ -578,11 +585,12 @@ void PresetBar::paint (juce::Graphics& g)
 {
     g.setColour (pal.bar); g.fillAll();
     g.setColour (juce::Colour (0xff000000)); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
-    // the drONE knob dissolves the logo, like in the Lite versions
+    // the drONE knob dissolves the logo, like in the Lite versions; the sound itself blows more dust off it
     float one = 0.5f;
     if (auto* prm = proc.apvts.getRawParameterValue ("one")) one = prm->load();
-    const double now = exportMode() ? 0.0 : juce::Time::getMillisecondCounterHiRes() / 1000.0;
-    drawLogo (g, { 18.0f, 9.0f, 150.0f, (float) getHeight() - 18.0f }, pal, ! proc.synth, 0.10f + 0.6f * one, now);
+    const double now = exportMode() ? 0.0 : logoTime;
+    drawLogo (g, { 18.0f, 9.0f, 150.0f, (float) getHeight() - 18.0f }, pal, ! proc.synth,
+              juce::jlimit (0.0f, 1.0f, 0.08f + 0.45f * one + 0.4f * level), now);
     DroneLookAndFeel::draw7Seg (g, segArea.toFloat(), juce::String (proc.presets.getCurrentIndex() + 1).paddedLeft ('0', 2), pal);
     const auto n = nameArea.toFloat();
     g.setColour (juce::Colour (0xff0c0c0c)); g.fillRect (n);
@@ -606,7 +614,52 @@ void PresetBar::paint (juce::Graphics& g)
 
 void PresetBar::mouseUp (const juce::MouseEvent& e)
 {
-    if ((nameArea.contains (e.getPosition()) || segArea.contains (e.getPosition())) && onOpenBrowser) onOpenBrowser();
+    if (nameArea.contains (e.getPosition()) || segArea.contains (e.getPosition())) presetMenu();
+    else if (logoArea().contains (e.getPosition()) && onHome) onHome();
+}
+
+void PresetBar::mouseMove (const juce::MouseEvent& e)
+{
+    const bool hot = logoArea().contains (e.getPosition()) || nameArea.contains (e.getPosition()) || segArea.contains (e.getPosition());
+    setMouseCursor (hot ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    setTooltip (logoArea().contains (e.getPosition()) ? "Back to the start page"
+                : (nameArea.contains (e.getPosition()) || segArea.contains (e.getPosition())) ? "Choose a preset by category" : "");
+}
+
+/** Drop-down below the preset name: favourites, one sub-menu per category, the user presets,
+    and the way into the full library. */
+void PresetBar::presetMenu()
+{
+    const auto& es = proc.presets.getEntries();
+    const int cur = proc.presets.getCurrentIndex();
+    juce::PopupMenu m;
+    m.addItem (1, "Open library...  (search, tags, favourites)");
+    m.addSeparator();
+    const auto favs = PresetBrowser::readFavourites();
+    const juce::String favPrefix = proc.synth ? "Synth|" : "FX|";
+    juce::PopupMenu favMenu;
+    juce::StringArray cats;
+    for (auto& e : es) if (! cats.contains (e.category)) cats.add (e.category);
+    for (int i = 0; i < es.size(); ++i)
+        if (favs.contains (favPrefix + es[i].name)) favMenu.addItem (1000 + i, es[i].name, true, i == cur);
+    if (favMenu.getNumItems() > 0) m.addSubMenu ("Favourites", favMenu);
+    for (auto& c : cats)
+    {
+        juce::PopupMenu sub;
+        bool here = false;
+        for (int i = 0; i < es.size(); ++i)
+            if (es[i].category == c) { sub.addItem (1000 + i, es[i].name, true, i == cur); here = here || i == cur; }
+        m.addSubMenu (c, sub, true, nullptr, here);
+    }
+    juce::Component::SafePointer<PresetBar> me (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (nameArea))
+                         .withMinimumWidth (nameArea.getWidth()).withParentComponent (findParentComponentOfClass<DroneEditor>()),
+                     [me] (int r)
+    {
+        if (me == nullptr || r == 0) return;
+        if (r == 1) { if (me->onOpenBrowser) me->onOpenBrowser(); return; }
+        if (r >= 1000) me->proc.presets.load (r - 1000);
+    });
 }
 
 void PresetBar::diceMenu()
@@ -1151,6 +1204,12 @@ void DroneEditor::build()
     root.addAndMakeVisible (*bar);
     bar->setBounds (0, 0, W, geo::barH);
     bar->onOpenBrowser = [this] { browser->refresh(); browser->setVisible (true); browser->toFront (false); };
+    bar->onHome = [this]
+    {   // the start page: library closed, first page of the deck
+        if (browser) browser->setVisible (false);
+        if (deck) deck->show (0);
+        setInfo ("drONE", "Start page");
+    };
 
     scope = std::make_unique<Scope> (proc, pal);
     root.addAndMakeVisible (*scope);
@@ -1368,15 +1427,28 @@ void DroneEditor::Rail::paint (juce::Graphics& g)
     const auto b = getLocalBounds().toFloat().reduced (1.0f);
     g.setColour (juce::Colours::black.withAlpha (0.6f)); g.fillRect (b.translated (0, 2));
     mat::aluminium (g, b, rnd, 1.0f);
-    g.setColour (juce::Colour (0xff1c1b19)); g.setFont (DroneLookAndFeel::font (9.5f, true));
-    const juce::String t = juce::String ("+  ") + name;
+    // "unfold" symbol (chevron down out of a bar, the fold key's symbol upside down) + the module's name
+    auto drawLabel = [&] (juce::Rectangle<float> area)
+    {
+        const auto font = DroneLookAndFeel::font (9.5f, true);
+        const juce::String t = name + "   SHOW";
+        const float tw = juce::GlyphArrangement::getStringWidth (font, t), iw = 14.0f, total = iw + 8.0f + tw;
+        const float x0 = area.getCentreX() - total * 0.5f, cy = area.getCentreY();
+        g.setColour (juce::Colour (0xffc22a18));
+        g.fillRect (juce::Rectangle<float> (iw, 2.0f).withCentre ({ x0 + iw * 0.5f, cy + 5.0f }));
+        juce::Path chev;
+        chev.startNewSubPath (x0 + 1.0f, cy - 4.5f); chev.lineTo (x0 + iw * 0.5f, cy + 1.5f); chev.lineTo (x0 + iw - 1.0f, cy - 4.5f);
+        g.strokePath (chev, juce::PathStrokeType (2.0f));
+        g.setColour (juce::Colour (0xff1c1b19)); g.setFont (font);
+        g.drawText (t, juce::Rectangle<float> (x0 + iw + 8.0f, area.getY(), tw + 4.0f, area.getHeight()), juce::Justification::centredLeft);
+    };
     if (vertical)
     {
         juce::Graphics::ScopedSaveState ss (g);
         g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, b.getCentreX(), b.getCentreY()));
-        g.drawText (t, juce::Rectangle<float> (b.getHeight(), b.getWidth()).withCentre (b.getCentre()), juce::Justification::centred);
+        drawLabel (juce::Rectangle<float> (b.getHeight(), b.getWidth()).withCentre (b.getCentre()));
     }
-    else g.drawText (t, b, juce::Justification::centred);
+    else drawLabel (b);
     const juce::Point<float> screws[2] { vertical ? juce::Point<float> (b.getCentreX(), b.getY() + 9) : juce::Point<float> (b.getX() + 9, b.getCentreY()),
                                          vertical ? juce::Point<float> (b.getCentreX(), b.getBottom() - 9) : juce::Point<float> (b.getRight() - 9, b.getCentreY()) };
     for (auto pt : screws) mat::screw (g, pt, 5.5f, rnd);
@@ -1426,11 +1498,12 @@ void DroneEditor::buildSections()
     {
         auto* s2 = sec.get();
         s2->fold.getProperties().set ("style", "small");
-        s2->fold.setTooltip ("Fold this module away; the others get more room");
+        s2->fold.setInk (juce::Colour (0xffc22a18));
+        s2->fold.setTooltip ("Fold " + s2->name + " away (the other modules get more room). Click its rail to bring it back.");
         s2->fold.onClick = [this, s2] { toggleSection (s2->index); };
         s2->addAndMakeVisible (s2->fold);
         const auto fp = defs[(size_t) s2->index].fold;
-        s2->fold.setBounds (fp.x, fp.y, 18, 14);
+        s2->fold.setBounds (fp.x - 6, fp.y - 2, 28, 18);
         s2->fold.toFront (false);
         auto rail = std::make_unique<Rail> (s2->name, s2->row == 0);
         rail->setComponentID ("rail");
@@ -1474,7 +1547,9 @@ void DroneEditor::layoutSections()
         ++usedRows;
         if (! r.open) availH -= railH;
     }
-    availH -= gap * (float) juce::jmax (0, usedRows - 1);
+    // nothing folded: the panel is laid out exactly as designed (scale 1), so the parts drawn on top of the
+    // modules (patch cables) meet their sockets; gaps between rows only exist once something is folded
+    if (mask != 0) availH -= gap * (float) juce::jmax (0, usedRows - 1);
     // share the height: rows limited by their width keep that scale, the rest split what remains
     std::array<bool, 3> fixed {};
     for (int it = 0; it < 4; ++it)

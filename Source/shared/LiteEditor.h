@@ -1,6 +1,7 @@
 #pragma once
 // drONE Lite / drONE FX Lite: one big knob. Turning it moves the whole engine from the raw sound
 // to a drone atmosphere; the logo above it dissolves into dust along with it.
+#include "IconButton.h"
 #include "ProcessorBase.h"
 #include "DroneLookAndFeel.h"
 #include "DustLogo.h"
@@ -29,6 +30,9 @@ private:
     void step (int d);
     void showMenu();
     juce::TextButton prevB { "<" }, nextB { ">" };
+    IconButton stopB { IconButton::Kind::Stop, "Stop", "Stop all sound now: cuts the long drone tail" };
+    float level = 0.0f;            // smoothed output level: the dust logo breathes with the sound
+    double logoTime = 0.0, lastTick = 0.0;
     juce::Rectangle<int> nameBox;
     void renderBackground (juce::Graphics&, float scale);
 
