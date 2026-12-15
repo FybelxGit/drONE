@@ -2,6 +2,24 @@
 
 ![drONE](docs/logo/drONE_logo_dust.svg)
 
+**Freie, quelloffene Ambient-Drone-Plugins (VST3 / AU / Standalone) für Windows, macOS und Linux.**
+Kostenlos, ohne Konto und ohne Internetverbindung. Lizenz: [AGPL-3.0](LICENSE).
+
+*Free and open-source ambient drone instrument and effect (VST3 / AU / standalone). AGPL-3.0, no account, no online features.*
+
+## Download und Installation
+
+1. Unter [**Releases**](../../releases/latest) die Datei für dein System herunterladen:
+   - **Windows:** `drONE-…-Windows-Setup.exe` ausführen und durchklicken. Alle vier Plugins landen als VST3 in `C:\Program Files\Common Files\VST3`, den Ordner findet jede DAW von selbst.
+   - **macOS:** `drONE-…-macOS.pkg` öffnen (VST3 + AU).
+   - **Linux:** `drONE-…-Linux.tar.gz` entpacken und `install.sh` ausführen.
+2. DAW öffnen und nach neuen Plugins suchen lassen (siehe [Installation](#installation)).
+3. **drONE** / **drONE Lite** als Instrument, **drONE FX** / **drONE FX Lite** als Effekt laden. Einsteiger beginnen am besten mit den Lite-Versionen: ein Regler, fertig.
+
+Deinstallieren: Windows *Einstellungen → Apps → drONE*. Eigene Presets in `Dokumente/drONE` bleiben erhalten.
+
+Windows-Releases werden signiert: [Code signing policy](CODE_SIGNING_POLICY.md). drONE sendet keine Daten ins Internet ([Datenschutz](CODE_SIGNING_POLICY.md#privacy-policy)).
+
 Zwei Plugins aus einem Projekt (JUCE 8, C++17):
 
 | Plugin | Typ | Einsatz |
@@ -16,8 +34,6 @@ Zwei Plugins aus einem Projekt (JUCE 8, C++17):
 **Lite-Versionen:** `drONE Lite` (Instrument) und `drONE FX Lite` (Effekt) haben nur einen Regler, **drONE**: RAW → Drone-Atmosphäre. Das Logo zerfällt dabei von links nach rechts zu Staub. Über dem Regler wählt man einen von 16 Drone-Charakteren (auch als Programme im Host).
 
 ![drONE Lite](docs/shots/lite_synth_85.png)
-
-**Windows:** `drONE-1.1.0-Windows-Setup.exe` ausführen, durchklicken, fertig. Die vier VST3 landen in `C:\Program Files\Common Files\VST3`, optional Standalone-Apps, Handbuch und Startmenü. Deinstallation über „Apps & Features“. Den Installer baut `installer/windows/build_on_linux.sh` (MinGW + NSIS) oder die GitHub-Action.
 
 Ausführliches Handbuch: [`docs/drONE Handbuch.pdf`](docs/drONE%20Handbuch.pdf)
 
@@ -70,7 +86,7 @@ Die Latenz ist 0,75 × FFT-Größe und wird bei jedem Wechsel an den Host gemeld
 1. Repository auf GitHub anlegen und diesen Ordner hochladen.
 2. Unter **Actions** startet der Workflow *Build drONE plugins* automatisch (oder per *Run workflow*).
 3. Nach ca. 15 min die Artefakte herunterladen: **drONE-Windows-installer** (Setup.exe), **drONE-macOS-installer** (.pkg), **drONE-Linux-installer** (.tar.gz) sowie die rohen Plug-ins (`*-plugins`).
-4. Signieren (optional): Repository-Secrets `WIN_CERT_PFX_BASE64`/`WIN_CERT_PASSWORD` bzw. `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_DEV_ID_APP`, `MACOS_DEV_ID_INSTALLER`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` anlegen. Ohne Secrets entstehen unsignierte bzw. ad-hoc signierte Installer.
+4. Release: einen Tag `vX.Y.Z` pushen. Der Workflow baut alles, lässt die Windows-Dateien über SignPath signieren (Freigabe im SignPath-Portal) und veröffentlicht die Installer als GitHub-Release. Siehe [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Lokal bauen
 
@@ -110,3 +126,9 @@ Source/fx/        Einstiegspunkt drONE FX
 tools/            preset_tool, host_test, snapshot
 .github/workflows Build für Windows, macOS und Linux
 ```
+
+## Lizenz und Beiträge
+
+drONE steht unter der [GNU Affero General Public License v3.0](LICENSE). Du darfst es frei nutzen, verändern und weitergeben, auch in kommerziellen Musikproduktionen; Änderungen am Plugin selbst müssen wieder unter derselben Lizenz veröffentlicht werden. Mit drONE erzeugte Musik gehört dir, die Lizenz betrifft nur das Programm.
+
+Verwendete Bibliotheken: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Fehler und Ideen gerne als Issue.

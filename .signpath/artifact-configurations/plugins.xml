@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "plugins": the Windows build folder (GitHub artifact drONE-Windows-unsigned).
+     Copy this into SignPath: Project drONE > Artifact configurations > New, slug "plugins". -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <!-- the four VST3 plug-ins: the .vst3 file inside each bundle is a Windows DLL -->
+    <pe-file path="VST3/*.vst3/Contents/x86_64-win/*.vst3" min-matches="4" max-matches="4">
+      <authenticode-sign />
+    </pe-file>
+    <!-- the four standalone apps -->
+    <pe-file path="Standalone/*.exe" min-matches="4" max-matches="4">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
