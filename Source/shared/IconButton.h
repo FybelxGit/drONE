@@ -77,28 +77,29 @@ public:
                 break;
             }
             case Kind::Lock:
-            {
+            {   // small padlock, fits the key with room to spare (open: shackle lifted, but still inside the face)
                 const bool on = getToggleState();
                 if (on) g.setColour (juce::Colour (0xffc22a18));
-                const float bw = s * 0.50f, bh = s * 0.38f;
-                const auto body = juce::Rectangle<float> (bw, bh).withCentre ({ c.x, c.y + s * 0.13f });
-                g.fillRoundedRectangle (body, s * 0.05f);
-                juce::Path shackle;   // closed: both legs in the body; open: right leg lifted out
-                const float r = bw * 0.30f, top = body.getY() - bh * 0.95f, lift = on ? 0.0f : s * 0.12f;
+                const float k = s * 0.62f;
+                const float bw = k * 0.62f, bh = k * 0.46f;
+                const auto body = juce::Rectangle<float> (bw, bh).withCentre ({ c.x, c.y + k * 0.24f });
+                g.fillRoundedRectangle (body, k * 0.06f);
+                const float r = bw * 0.30f, lift = on ? 0.0f : k * 0.10f;
+                const float topC = body.getY() - k * 0.30f - lift;   // centre of the shackle arc
+                juce::Path shackle;
                 shackle.startNewSubPath (c.x - r, body.getY());
-                shackle.lineTo (c.x - r, top + r - lift);
-                shackle.addCentredArc (c.x, top + r - lift, r, r, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
-                shackle.lineTo (c.x + r, on ? body.getY() : body.getY() - s * 0.18f);
-                g.strokePath (shackle, juce::PathStrokeType (juce::jmax (1.4f, s * 0.10f)));
+                shackle.lineTo (c.x - r, topC);
+                shackle.addCentredArc (c.x, topC, r, r, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
+                shackle.lineTo (c.x + r, on ? body.getY() : body.getY() - k * 0.16f);
+                g.strokePath (shackle, juce::PathStrokeType (juce::jmax (1.2f, k * 0.11f)));
                 break;
             }
             case Kind::Copy:
             {
-                const float w = s * 0.38f, h = s * 0.48f, o = s * 0.12f;
+                const float w = s * 0.30f, h = s * 0.38f, o = s * 0.10f;
                 const auto back = juce::Rectangle<float> (w, h).withCentre ({ c.x - o * 0.5f, c.y - o * 0.5f });
-                const auto front = back.translated (o, o);
-                g.drawRect (back, juce::jmax (1.2f, s * 0.07f));
-                g.fillRect (front);
+                g.drawRect (back, juce::jmax (1.0f, s * 0.06f));
+                g.fillRect (back.translated (o, o));
                 break;
             }
             case Kind::Dice:

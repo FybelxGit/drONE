@@ -114,8 +114,8 @@ s += [P("drONE besteht aus zwei Plug-ins mit derselben Klangmaschine. <b>drONE</
         "die Pianoroll oder die Bildschirmtastatur gespielt und erzeugt seine Töne mit zwei Oszillatoren, Sub, Rauschen "
         "und einem Sample-Oszillator. <b>drONE FX</b> ist ein Effekt für die Mixer-Spur: Er nimmt jedes Eingangssignal auf "
         "und verwandelt es in eine Klangfläche.")]
-s += [P("In beiden läuft das Signal durch dieselbe Kette: Granular-Engine, Spektral-Stufe (Formant, Pitchmap, "
-        "Spectral Gate, Freeze), Tape-Echo, Raum (Hall, Plate, Room, Cathedral), Tape-Stufe und Ausgang.")]
+s += [P("In beiden läuft das Signal durch dieselbe Kette: Granular-Engine, Spektral-Stufe (Formant, "
+        "Spectral Gate, Freeze), Tape-Echo, Raum (Hall, Plate, Room, Cathedral), Tape-Stufe, Pitchmap und Ausgang.")]
 s += [table([
     ("Formate", "VST3 und CLAP (Windows, macOS, Linux), Audio Unit (macOS), Standalone"),
     ("Fenster", "drONE 960 x 798 Pixel, drONE FX 960 x 670 Pixel; frei skalierbar von 70 bis 200 Prozent (Ecke unten rechts ziehen)"),
@@ -334,7 +334,9 @@ s += [P("<b>GRAIN</b> zerlegt das Signal in kurze Körner (Size, Density, Stretc
 s += [Paragraph("Formant und Pitchmap", h2)]
 s += [P("<b>FORMANT</b> verschiebt die Klangfarbe unabhängig von der Tonhöhe, mit Breite und fünf Vokalfiltern. "
         "<b>PITCHMAP</b> zieht jede Frequenz auf die nächste Note der gewählten Tonart (18 Skalen) und kann dabei die "
-        "Formanten behalten. FREQ SHIFT verschiebt linear in Hz, WARP staucht oder dehnt das Spektrum.")]
+        "Formanten behalten. FREQ SHIFT verschiebt linear in Hz, WARP staucht oder dehnt das Spektrum. Die Pitchmap ist die letzte "
+        "Stufe vor dem Ausgang, nach Echo, Raum und Tape: Wow, Flutter und Raum-Modulation verstimmen den Klang danach nicht mehr, "
+        "die eingestellte Tonart kommt also genau so heraus. Solange sie aktiv ist, meldet das Plugin dem Host etwa 30 ms mehr Latenz.")]
 s += [shot("23_fx_pitchmap_night.png", "Abb. 18: Pitchmap in drONE FX (Nachtversion). Die Lampen zeigen die aktiven Töne der Skala; ein Klick schaltet die Grundtonart.", crop=DECK_FX)]
 s += [Paragraph("Key Detector", h2)]
 s += [P("Die Seite <b>KEY</b> erkennt wie Auto-Key die Tonart einer Melodie. <b>DETECT</b> einschalten und die Melodie oder Akkorde "

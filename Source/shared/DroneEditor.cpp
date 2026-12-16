@@ -897,7 +897,7 @@ void Deck::resized()
     }
 
     const auto pl = plate();
-    if (pageKeys) pageKeys->setBounds (juce::roundToInt (pl.getX()) + 174, juce::roundToInt (pl.getY()) + 6, 48, 20);
+    if (pageKeys) pageKeys->setBounds (juce::roundToInt (pl.getX()) + 174, juce::roundToInt (pl.getY()) + 8, 38, 17);
     for (size_t i = 0; i < built.size(); ++i)
     {
         auto& B = built[i]; auto& P = pages[i];
@@ -1630,7 +1630,7 @@ void DroneEditor::buildSections()
             s2->keys->setWindow (s2->name, it->second);
             s2->addAndMakeVisible (*s2->keys);
             const auto fp = defs[(size_t) s2->index].fold;
-            s2->keys->setBounds (fp.x - 30, fp.y - 3, 48, 20);
+            s2->keys->setBounds (fp.x - 40, fp.y - 1, 38, 17);   // clear of the screw at the right edge
         }
         auto rail = std::make_unique<Rail> (s2->name, s2->row == 0);
         rail->setComponentID ("rail");

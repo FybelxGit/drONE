@@ -193,6 +193,48 @@ int main (int argc, char** argv)
         synth.releaseResources();
     }
 
+    // ---- Pitchmap is the last pitch stage: heavy tape wow before it must not pull the note off the grid
+    {
+        auto pitchSpread = [&] (bool pitchmapOn, double& meanHz)
+        {
+            ProcessorBase s (true);
+            auto setP = [&] (const char* id, float v) { auto* p = s.apvts.getParameter (id); p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+            setP ("levelB", 0.0f); setP ("sub", 0.0f); setP ("unisonA", 1.0f); setP ("detuneA", 0.0f); setP ("waveA", 0.0f);
+            setP ("harmony", 0.0f); setP ("shimmer", 0.0f); setP ("mix", 0.0f); setP ("echoMix", 0.0f); setP ("oscDrift", 0.0f);
+            setP ("tapeWow", 1.0f); setP ("tapeFlutter", 1.0f);
+            setP ("tuneAmt", pitchmapOn ? 1.0f : 0.0f); setP ("tuneRef", 432.0f); setP ("tuneScale", 0.0f); setP ("tuneKey", 0.0f);
+            const double sr = 48000.0; s.setRateAndBufferSizeDetails (sr, 512); s.prepareToPlay (sr, 512);
+            juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 69, (juce::uint8) 100), 0);   // A4
+            std::vector<float> out;
+            for (int i = 0; i < 94 * 8; ++i) { buf.clear(); s.processBlock (buf, midi); midi.clear(); if (i > 94 * 2) out.insert (out.end(), buf.getReadPointer (0), buf.getReadPointer (0) + 512); }
+            std::vector<double> f;
+            const int N = 8192;
+            for (size_t st = 0; st + N < out.size(); st += 4096)
+            {
+                double best = 0, bestHz = 0;
+                for (double hz = 400.0; hz <= 470.0; hz += 0.25)
+                {
+                    double re = 0, im = 0, w = 2.0 * juce::MathConstants<double>::pi * hz / sr;
+                    for (int k = 0; k < N; ++k) { const double win = 0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * k / N); re += out[st + (size_t) k] * win * std::cos (w * k); im += out[st + (size_t) k] * win * std::sin (w * k); }
+                    if (re * re + im * im > best) { best = re * re + im * im; bestHz = hz; }
+                }
+                f.push_back (bestHz);
+            }
+            // share of frames that sit on the expected pitch (within 5 cents)
+            const double target = pitchmapOn ? 432.0 : 440.0;
+            int hit = 0; double m = 0;
+            for (double x : f) { m += x; if (std::abs (1200.0 * std::log2 (x / target)) < 5.0) ++hit; }
+            meanHz = m / (double) f.size(); s.releaseResources();
+            return 100.0 * hit / (double) f.size();
+        };
+        double m0, m1;
+        const double off = pitchSpread (false, m0), on = pitchSpread (true, m1);
+        check (on > 85.0 && on > off + 20.0 && std::abs (m1 - 432.0) < 2.0,
+               "Pitchmap is last: with heavy tape wow " + juce::String (juce::roundToInt (on)) + " % of the time exactly on the grid (A4 = 432), without it "
+               + juce::String (juce::roundToInt (off)) + " % on 440");
+    }
+
     // ---- dice locks + copy / paste between two instances
     {
         ProcessorBase a (true), b (true);

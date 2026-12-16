@@ -1,7 +1,9 @@
 #pragma once
 // drONE texture chain (shared by instrument and FX):
-// in → Capture/Freeze → Granular + Harmonizer → Spectral (pitchmap/formant/gate/freeze) → Tape Echo → Space
-//    → Tape/Lo-Fi → HPF/LPF → output gain → soft clip
+// in → Capture/Freeze → Granular + Harmonizer → Spectral (formant/gate/freeze) → Tape Echo → Space
+//    → Tape/Lo-Fi → Pitchmap (warp, freq shift, key/scale quantise) → HPF/LPF → output gain → soft clip
+// The Pitchmap is the last pitch stage on purpose: echo wow, reverb modulation and tape wow/flutter come before it,
+// so the key set on the PITCHMAP page is the key that comes out.
 // Echo and Space wet signals can be ducked by the input or a sidechain envelope.
 #include "GranularEngine.h"
 #include "SpectralProcessor.h"
@@ -48,6 +50,8 @@ public:
         sr = (float) sampleRate;
         granular.prepare (sampleRate);
         spectral.prepare (sampleRate);
+        pitchmap.prepare (sampleRate);
+        pmMix = 0.0f; pmActive = false;
         reverb.prepare (sampleRate);
         echo.prepare (sampleRate);
         tape.prepare (sampleRate);
@@ -59,7 +63,8 @@ public:
         scope.fill (0.0f);
     }
 
-    int getLatencySamples() const noexcept { return spectral.getLatencySamples(); }
+    /** the Pitchmap stage adds its FFT latency only while it is in use */
+    int getLatencySamples() const noexcept { return spectral.getLatencySamples() + (pmActive ? pitchmap.getLatencySamples() : 0); }
     GranularEngine& getGranular() noexcept { return granular; }
     const GranularEngine& getGranular() const noexcept { return granular; }
     SpectralProcessor& getSpectral() noexcept { return spectral; }
@@ -85,10 +90,35 @@ public:
         float* aL = scratch[0].data(); float* aR = scratch[1].data();
         float* bL = scratch[2].data(); float* bR = scratch[3].data();
         granular.process (L, R, aL, aR, n, p.gran);
-        spectral.process (aL, aR, bL, bR, n, p.spec);
+        SpectralParams sp = p.spec;            // formant / gate / freeze here, pitch mapping at the very end
+        sp.tuneAmt = 0.0f; sp.shiftHz = 0.0f; sp.warp = 1.0f;
+        spectral.process (aL, aR, bL, bR, n, sp);
         echo.process (bL, bR, n, p.echo, useDuck ? duck : nullptr);
         reverb.process (bL, bR, L, R, n, p.verb, useDuck ? duck : nullptr);
         tape.process (L, R, n, p.tape);
+
+        // ---- Pitchmap: last pitch-changing stage
+        {
+            SpectralParams pm;
+            pm.fftIndex = p.spec.fftIndex;
+            pm.tuneAmt = p.spec.tuneAmt; pm.tuneKey = p.spec.tuneKey; pm.tuneMask = p.spec.tuneMask; pm.tuneRef = p.spec.tuneRef;
+            pm.tuneFormant = p.spec.tuneFormant; pm.shiftHz = p.spec.shiftHz; pm.warp = p.spec.warp;
+            pm.rangeDb = 0.0f; pm.tame = 0.0f; pm.motion = 0.0f; pm.blur = 0.0f; pm.freeze = false;   // no gate here
+            const bool want = ! p.spec.bypass
+                              && (pm.tuneAmt > 0.001f || std::abs (pm.shiftHz) > 0.5f || std::abs (pm.warp - 1.0f) > 0.002f);
+            pitchmap.process (L, R, aL, aR, n, pm);   // always fed, so switching it on has no gap
+            if (want || pmMix > 0.0f)
+            {
+                const float step = 1.0f / (0.03f * sr);   // 30 ms crossfade when it is switched on or off
+                for (int i = 0; i < n; ++i)
+                {
+                    pmMix = want ? std::min (1.0f, pmMix + step) : std::max (0.0f, pmMix - step);
+                    L[i] += (aL[i] - L[i]) * pmMix;
+                    R[i] += (aR[i] - R[i]) * pmMix;
+                }
+            }
+            pmActive = want;
+        }
 
         const bool useHp = p.hpfHz > 21.0f, useLp = p.lpfHz < 19500.0f;
         if (useHp) { hp[0].set (p.hpfHz, 0.1f, sr); hp[1].set (p.hpfHz, 0.1f, sr); }
@@ -125,7 +155,9 @@ public:
 private:
     float sr = 48000.0f, lastInEnv = 0, lastScEnv = 0;
     GranularEngine granular;
-    SpectralProcessor spectral;
+    SpectralProcessor spectral, pitchmap;
+    float pmMix = 0.0f;
+    bool pmActive = false;
     ShimmerFDN reverb;
     TapeEcho echo;
     TapeFX tape;
