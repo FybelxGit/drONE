@@ -235,6 +235,23 @@ int main (int argc, char** argv)
                + juce::String (juce::roundToInt (off)) + " % on 440");
     }
 
+    // ---- drONE FX: largest FFT + Pitchmap -> two FFT stages of latency, dry path must follow without overrunning
+    {
+        ProcessorBase f (false);
+        auto setP = [&] (const char* id, float v) { auto* p = f.apvts.getParameter (id); p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setP ("fftSize", 3.0f); setP ("tuneAmt", 1.0f); setP ("one", 0.5f);
+        f.setRateAndBufferSizeDetails (48000.0, 512); f.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi; bool finite = true;
+        for (int i = 0; i < 200; ++i)
+        {
+            for (int k = 0; k < 512; ++k) buf.setSample (0, k, 0.3f * std::sin (0.05f * (float) (i * 512 + k))), buf.setSample (1, k, buf.getSample (0, k));
+            f.processBlock (buf, midi);
+            for (int k = 0; k < 512; ++k) finite &= std::isfinite (buf.getSample (0, k));
+        }
+        check (f.getLatencySamples() == 6144 && finite, "drONE FX latency with 4096 FFT + Pitchmap: " + juce::String (f.getLatencySamples()) + " samples (2 x 3072)");
+        f.releaseResources();
+    }
+
     // ---- dice locks + copy / paste between two instances
     {
         ProcessorBase a (true), b (true);

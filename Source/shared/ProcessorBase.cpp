@@ -262,7 +262,8 @@ void ProcessorBase::prepareToPlay (double sr, int block)
     const int lat = engine.getLatencySamples();
     setLatencySamples (lat); reportedLatency = lat;
     dryL.assign ((size_t) juce::jmax (maxBlock, 128), 0.0f); dryR = dryL; monoScratch = dryL;
-    const size_t maxLat = (size_t) (nw::SpectralProcessor::MaxN * 3 / 4);
+    // two FFT stages can add latency (spectral + pitchmap at the end), each up to 3/4 of the largest FFT
+    const size_t maxLat = (size_t) (2 * nw::SpectralProcessor::MaxN * 3 / 4);
     delayL.assign (maxLat, 0.0f); delayR = delayL; delayPos = 0; delayLen = (size_t) lat;
     gateSnapshot.assign ((size_t) nw::SpectralProcessor::MaxHalf, 1.0f);
     levelSnapshot.assign ((size_t) nw::SpectralProcessor::MaxHalf, -120.0f);
@@ -513,7 +514,7 @@ void ProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     if (const int lat = engine.getLatencySamples(); lat != reportedLatency)
     {
         reportedLatency = lat;
-        delayLen = (size_t) lat; delayPos = 0;
+        delayLen = juce::jmin ((size_t) lat, delayL.size()); delayPos = 0;
         std::fill (delayL.begin(), delayL.end(), 0.0f); std::fill (delayR.begin(), delayR.end(), 0.0f);
         setLatencySamples (lat);
     }
