@@ -223,7 +223,7 @@ ProcessorBase::~ProcessorBase()
 void ProcessorBase::setKeyDetect (bool on)
 {
     if (on && ! keyThread) { keyThread = std::make_unique<KeyThread> (keyDet); keyThread->startThread (juce::Thread::Priority::low); }
-    keyDet.setMidiMode (synth);   // the instrument counts its own notes, drONE FX analyses audio
+    keyDet.setMidiMode (false);   // both plug-ins analyse their own output audio
     if (on) keyDet.reset();
     keyDet.setActive (on);
 }
@@ -477,9 +477,6 @@ void ProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
                 else { synthEngine.noteOff (e.note); heardNotes[(size_t) (e.note & 127)] = 0.0f; }
             }
             if (pos < off + n) synthEngine.render (L + pos, R + pos, off + n - pos, synthParams);
-            if (keyDet.isActive())
-                for (int k = 0; k < 128; ++k)
-                    if (heardNotes[(size_t) k] > 0.0f) keyDet.addNoteTime (k, (float) n / (float) sampleRateHz * heardNotes[(size_t) k]);
         }
         else
         {
@@ -487,7 +484,6 @@ void ProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             std::copy (l, l + n, dryL.begin()); std::copy (r, r + n, dryR.begin());
         }
 
-        if (! synth) keyDet.push (l, r, n);   // drONE FX listens to its input
         engine.process (l, r, n, params, scL ? scL + off : nullptr, scR ? scR + off : nullptr);
 
         if (! synth)
@@ -507,6 +503,9 @@ void ProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
                 r[i] = nw::DroneEngine::softClip (r[i] * w + xr * d);
             }
         }
+        // the key detector listens to what comes OUT (detune, octaves, harmony, pitch shift, sample root and
+        // pitchmap all included), not to the keys pressed: that is the key the sound is really in
+        if (keyDet.isActive()) keyDet.push (l, r, n);
     }
     if (synth) activeVoices.store (synthEngine.activeVoices());
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, total);
@@ -545,20 +544,89 @@ void ProcessorBase::switchAB (int slot)
 
 void ProcessorBase::copyABToOther() { abStates[1 - abCurrent] = apvts.copyState(); }
 
-static int lockGroupOf (const std::string& id)
+//==============================================================================
+// Window locks
+void ProcessorBase::setWindowLock (const juce::String& window, const juce::StringArray& ids, bool locked)
 {
-    auto starts = [&id] (const char* p) { return id.rfind (p, 0) == 0; };
-    if (starts ("wave") || starts ("level") || starts ("oct") || starts ("unison") || starts ("detune") || starts ("semi")
-        || id == "sub" || starts ("noise") || id == "oscDrift" || starts ("smp")) return ProcessorBase::LockSource;
-    if (id == "cutoff" || id == "reso" || id == "fEnv" || starts ("lfoR") || starts ("lfoD") || id == "attack" || id == "decayEnv" || id == "sustain"
-        || id == "releaseEnv" || id == "ampCurve" || starts ("fA") || starts ("fD") || starts ("fS") || starts ("fR") || id == "fCurve" || id == "velSens") return ProcessorBase::LockFilterEnv;
-    if (starts ("g") || id == "density" || id == "stretch" || id == "position" || id == "posScatter" || id == "spread" || id == "drift"
-        || id == "harmony" || id == "transpose" || id == "pitchScatter" || id == "chord" || id == "scale" || id == "capLen" || id == "direct")
-        return (id == "gRange" || id == "gRelease") ? ProcessorBase::LockSpectral : ProcessorBase::LockTexture;
-    if (id == "formant" || id == "fWidth" || starts ("vowel") || starts ("tune") || id == "shiftHz" || id == "warp" || id == "thresh"
-        || id == "tilt" || id == "motion" || id == "tame" || id == "blur" || id == "fftSize") return ProcessorBase::LockSpectral;
-    if (starts ("lfo") || starts ("rnd")) return ProcessorBase::LockMod;
-    return ProcessorBase::LockSpace;
+    auto locks = apvts.state.getOrCreateChildWithName ("LOCKS", nullptr);
+    for (int i = locks.getNumChildren(); --i >= 0;)
+        if (locks.getChild (i).getProperty ("name").toString() == window) locks.removeChild (i, nullptr);
+    if (locked)
+    {
+        juce::ValueTree w ("W");
+        w.setProperty ("name", window, nullptr);
+        w.setProperty ("ids", ids.joinIntoString (","), nullptr);
+        locks.appendChild (w, nullptr);
+    }
+}
+
+bool ProcessorBase::isWindowLocked (const juce::String& window) const
+{
+    const auto locks = apvts.state.getChildWithName ("LOCKS");
+    for (int i = 0; i < locks.getNumChildren(); ++i)
+        if (locks.getChild (i).getProperty ("name").toString() == window) return true;
+    return false;
+}
+
+juce::StringArray ProcessorBase::lockedWindows() const
+{
+    juce::StringArray r;
+    const auto locks = apvts.state.getChildWithName ("LOCKS");
+    for (int i = 0; i < locks.getNumChildren(); ++i) r.add (locks.getChild (i).getProperty ("name").toString());
+    return r;
+}
+
+void ProcessorBase::clearLocks()
+{
+    auto locks = apvts.state.getChildWithName ("LOCKS");
+    if (locks.isValid()) locks.removeAllChildren (nullptr);
+}
+
+//==============================================================================
+// Copy / paste settings
+juce::String ProcessorBase::copySettings (const juce::String& window, const juce::StringArray& ids) const
+{
+    juce::String t;
+    t << "drONE settings v1\nplugin=" << (synth ? "drONE" : "drONE FX") << "\nwindow=" << window << "\n";
+    for (int i = 0; i < numDefs; ++i)
+    {
+        const auto& d = paramDefs()[(size_t) i];
+        if (paramByDef[(size_t) i] == nullptr) continue;
+        if (! ids.isEmpty() && ! ids.contains (d.id)) continue;
+        if (ids.isEmpty() && (juce::String (d.id) == "out" || juce::String (d.id) == "quality")) continue;
+        t << d.id << "=" << juce::String (paramByDef[(size_t) i]->convertFrom0to1 (paramByDef[(size_t) i]->getValue()), 6) << "\n";
+    }
+    return t;
+}
+
+juce::String ProcessorBase::settingsWindow (const juce::String& text)
+{
+    if (! text.startsWith ("drONE settings v1")) return {};
+    for (auto& line : juce::StringArray::fromLines (text))
+        if (line.startsWith ("window=")) return line.fromFirstOccurrenceOf ("=", false, false);
+    return {};
+}
+
+int ProcessorBase::pasteSettings (const juce::String& text, juce::String& windowOut, const juce::StringArray& onlyIds)
+{
+    if (! text.startsWith ("drONE settings v1")) return 0;
+    int n = 0;
+    for (auto& line : juce::StringArray::fromLines (text))
+    {
+        if (line.startsWith ("window=")) { windowOut = line.fromFirstOccurrenceOf ("=", false, false); continue; }
+        if (line.startsWith ("plugin=") || ! line.containsChar ('=')) continue;
+        const auto id = line.upToFirstOccurrenceOf ("=", false, false).trim();
+        if (! onlyIds.isEmpty() && ! onlyIds.contains (id)) continue;
+        if (auto* p = apvts.getParameter (id))
+        {
+            const float v = line.fromFirstOccurrenceOf ("=", false, false).getFloatValue();
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+            p->endChangeGesture();
+            ++n;
+        }
+    }
+    return n;
 }
 
 void ProcessorBase::panic()
@@ -587,16 +655,20 @@ void ProcessorBase::randomise()
                                               "macro1", "macro2", "macro3", "macro4", "bypGrain", "bypSpec", "bypSpace", "bypTape", "fftSize",
                                               "lfo1Sync", "lfo2Sync", "lfo3Sync", "lfo4Sync", "levelA" };
     auto set = [] (juce::RangedAudioParameter* p, float norm) { p->beginChangeGesture(); p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, norm)); p->endChangeGesture(); };
+    juce::StringArray locked;   // every parameter of a locked window
+    const auto locks = apvts.state.getChildWithName ("LOCKS");
+    for (int i = 0; i < locks.getNumChildren(); ++i) locked.addTokens (locks.getChild (i).getProperty ("ids").toString(), ",", "");
     for (int i = 0; i < numDefs; ++i)
     {
         auto* p = paramByDef[(size_t) i];
         if (p == nullptr) continue;
         const auto& d = paramDefs()[(size_t) i];
         const std::string id (d.id);
-        if (skip.count (id) || locks[(size_t) lockGroupOf (id)]) continue;
+        if (skip.count (id) || locked.contains (d.id)) continue;
         float n = 0.12f + 0.76f * r.nextFloat();
         if (id == "thresh") n = 0.4f * r.nextFloat();
-        else if (id == "tapeHiss" || id == "tapeCrackle" || id == "blur" || id == "duck") n = r.nextFloat() < 0.5f ? 0.0f : 0.3f * r.nextFloat();
+        else if (id == "noise" || id == "tapeHiss" || id == "tapeCrackle") n = 0.0f;   // no noise floor: add it yourself if wanted
+        else if (id == "blur" || id == "duck") n = r.nextFloat() < 0.5f ? 0.0f : 0.3f * r.nextFloat();
         else if (id == "tuneAmt" || id == "vowelAmt" || id == "echoMix" || id == "tapeWow" || id == "tapeSat") n = r.nextFloat() < 0.5f ? 0.0f : 0.6f * r.nextFloat();
         else if (id == "shiftHz") n = r.nextFloat() < 0.7f ? 0.5f : 0.4f + 0.2f * r.nextFloat();
         else if (id == "warp") n = r.nextFloat() < 0.7f ? toNorm (d, 1.0f) : n;

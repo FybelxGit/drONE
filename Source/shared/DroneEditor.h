@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include "ProcessorBase.h"
 #include "DroneLookAndFeel.h"
 #include "Displays.h"
@@ -119,6 +120,24 @@ private:
     double logoTime = 0.0, lastTick = 0.0;
 };
 
+/** The two keys on a window's title plate: padlock (the dice leaves this window alone) and copy (copy / paste its
+    settings, also into another drONE instance, through the clipboard). */
+class WindowKeys : public juce::Component, private juce::Timer
+{
+public:
+    explicit WindowKeys (ProcessorBase&);
+    void setWindow (const juce::String& name, const juce::StringArray& ids);
+    const juce::String& getWindowName() const { return name; }
+    void resized() override;
+private:
+    void timerCallback() override;
+    void copyMenu();
+    ProcessorBase& proc;
+    juce::String name;
+    juce::StringArray ids;
+    IconButton lock { IconButton::Kind::Lock, "Lock", "" }, copy { IconButton::Kind::Copy, "Copy", "" };
+};
+
 /** Lower section: two rows of page keys on an aluminium strip, the active page as a module plate. */
 class Deck : public juce::Component
 {
@@ -140,6 +159,10 @@ public:
     void resized() override;
     void show (int idx);
     int pageIndex (const juce::String& title) const;
+    /** the parameters a page shows (for locks and copy / paste); empty for pages without settings */
+    juce::StringArray pageIds (int idx) const;
+    int numPages() const { return (int) pages.size(); }
+    juce::String pageTitle (int idx) const { return pages[(size_t) idx].title; }
     static constexpr int stripH = 64;
 
 private:
@@ -158,6 +181,7 @@ private:
     };
     ProcessorBase& proc;
     std::vector<Page> pages;
+    std::unique_ptr<WindowKeys> pageKeys;
     std::vector<Built> built;
     std::vector<std::unique_ptr<juce::TextButton>> tabs;
     int current = 0;
@@ -225,6 +249,8 @@ public:
 
     void setInfo (const juce::String& title, const juce::String& text) { if (info) info->setInfo (title, text); }
     void showPage (const juce::String& title) { if (deck) deck->show (deck->pageIndex (title)); }
+    /** every window with settings (modules on the panel and deck pages): name + parameter ids */
+    std::vector<std::pair<juce::String, juce::StringArray>> windowList() const;
     void openBrowser() { if (bar && bar->onOpenBrowser) bar->onOpenBrowser(); }
     void closeBrowser() { if (browser) browser->setVisible (false); }
     /** fold modules by bit mask (same as clicking their "-" keys) */
@@ -257,6 +283,7 @@ private:
         { setBounds (d); }
         void paint (juce::Graphics&) override;
         DroneEditor& ed; int index, row; juce::Rectangle<int> design; juce::String name;
+        std::unique_ptr<WindowKeys> keys;
     };
     /** What is left of a folded module: an aluminium rail with its name; click to unfold. */
     struct Rail : public juce::Component
@@ -266,6 +293,7 @@ private:
         void mouseUp (const juce::MouseEvent&) override { if (onClick) onClick(); }
         juce::String name; bool vertical; std::function<void()> onClick;
     };
+    std::map<juce::String, juce::StringArray> faceWindowIds;   // SOURCE / TEXTURE / PROCESSOR -> the knobs on them
     void build();
     void buildSections();
     void layoutSections();

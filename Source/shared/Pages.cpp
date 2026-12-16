@@ -264,7 +264,7 @@ KeyPage::KeyPage (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
             c->setInfo ("Key detector", proc.keyDetector().resultKey.load() >= 0 ? "Key, scale and A4 reference were sent to the PITCHMAP page."
                                                                                   : "Nothing detected yet: press DETECT and play the melody.");
     };
-    detect.setTooltip ("Listen to the melody and find its key, scale and tuning");
+    detect.setTooltip ("Listen to what drONE plays out (detune, octaves and pitch included) and find its key, scale and tuning");
     send.setTooltip ("Set the Pitchmap key, scale and A4 reference to the detected values");
     startTimerHz (20);
 }

@@ -1,5 +1,6 @@
 // Tests preset sharing (export, import, packs, wrong-plugin protection) and the WAV render, without a UI.
 // usage: drone_fileops_test <work dir>
+#include "dsp/KeyDetector.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "shared/ProcessorBase.h"
 #include "shared/FileOps.h"
@@ -168,6 +169,66 @@ int main (int argc, char** argv)
         for (int i = 0; i < 60; ++i) { buf.clear(); synth.processBlock (buf, midi); midi.clear(); again = std::max (again, buf.getMagnitude (0, 512)); }
         check (again > 0.01f, "plays normally after STOP");
         synth.releaseResources();
+    }
+
+    // ---- auto key listens to the OUTPUT: play C-E-G with only osc B on (+7 st) -> the sound is G major
+    {
+        synth.apvts.replaceState (ProcessorBase (true).apvts.copyState());
+        auto setP = [&] (const char* id, float v) { auto* p = synth.apvts.getParameter (id); p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setP ("levelA", 0.0f); setP ("levelB", 1.0f); setP ("semiB", 7.0f); setP ("octB", 0.0f); setP ("sub", 0.0f);
+        setP ("harmony", 0.0f); setP ("shimmer", 0.0f);
+        synth.setRateAndBufferSizeDetails (48000.0, 512);
+        synth.prepareToPlay (48000.0, 512);
+        synth.setKeyDetect (true);
+        juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+        for (int n : { 60, 64, 67 }) midi.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 100), 0);
+        for (int i = 0; i < 94 * 8; ++i) { buf.clear(); synth.processBlock (buf, midi); midi.clear(); if (i % 8 == 0) juce::Thread::sleep (2); }
+        juce::Thread::sleep (300);
+        auto& kd = synth.keyDetector();
+        const int key = kd.resultKey.load(), sc = kd.resultScale.load();
+        static const char* nm[] { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+        const juce::String got = key < 0 ? juce::String ("none") : juce::String (nm[key]) + " " + nw::KeyDetector::scaleName (sc);
+        check (key == 7 || (key == 4 && sc != 0), "auto key hears the output: keys C-E-G, sound +7 st -> " + got + " (G major or E minor expected)");
+        synth.setKeyDetect (false);
+        synth.releaseResources();
+    }
+
+    // ---- dice locks + copy / paste between two instances
+    {
+        ProcessorBase a (true), b (true);
+        auto val = [] (ProcessorBase& p, const char* id) { return p.apvts.getRawParameterValue (id)->load(); };
+        const juce::StringArray oscB { "waveB", "levelB", "octB", "semiB", "unisonB", "detuneB" };
+        a.setWindowLock ("OSC B", oscB, true);
+        float before[6]; for (int i = 0; i < 6; ++i) before[i] = val (a, oscB[i].toRawUTF8());
+        const float cut0 = val (a, "cutoff");
+        bool changed = false, kept = true;
+        for (int r = 0; r < 10; ++r)
+        {
+            a.randomise();
+            for (int i = 0; i < 6; ++i) kept &= val (a, oscB[i].toRawUTF8()) == before[i];
+            changed |= val (a, "cutoff") != cut0;
+        }
+        check (kept && changed, "dice: locked OSC B keeps its settings, the rest changes");
+        check (a.isWindowLocked ("OSC B") && a.lockedWindows().size() == 1, "lock is part of the session state");
+        a.presets.load (findPreset (a.presets, "Monolith"));
+        ProcessorBase ref (true); ref.presets.load (findPreset (ref.presets, "Monolith"));
+        bool presetSet = true; for (int i = 0; i < 6; ++i) presetSet &= val (a, oscB[i].toRawUTF8()) == val (ref, oscB[i].toRawUTF8());
+        check (presetSet && a.isWindowLocked ("OSC B"), "choosing a preset still sets a locked window (lock stays on)");
+        auto state = a.apvts.copyState(); ProcessorBase c (true); c.apvts.replaceState (state);
+        check (c.isWindowLocked ("OSC B"), "locks come back with the project");
+
+        a.randomise();
+        const auto txt = a.copySettings ("PITCHMAP", { "tuneAmt", "tuneRef", "shiftHz", "warp", "tuneKey", "tuneScale", "tuneFormant" });
+        juce::String w;
+        const int n = b.pasteSettings (txt, w);
+        bool same = true; for (auto* id : { "tuneAmt", "tuneRef", "shiftHz", "warp", "tuneKey", "tuneScale", "tuneFormant" }) same &= std::abs (val (a, id) - val (b, id)) < 1.0e-3f;
+        check (n == 7 && w == "PITCHMAP" && same, "copy PITCHMAP from one drONE, paste into another (" + juce::String (n) + " settings)");
+        ProcessorBase f (false);
+        const int nf = f.pasteSettings (txt, w);
+        check (nf == 7, "drONE FX takes the PITCHMAP settings of a drONE too");
+        check (b.pasteSettings ("hello", w) == 0, "random clipboard text is ignored");
+        const auto all = a.copySettings ("ALL", {});
+        check (b.pasteSettings (all, w) > 100 && std::abs (val (a, "cutoff") - val (b, "cutoff")) < 1.0e-2f, "copy / paste the whole sound");
     }
 
     // ---- UI: the preset browser with its IMPORT key, as a picture to look at

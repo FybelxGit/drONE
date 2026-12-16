@@ -536,7 +536,7 @@ PresetBar::PresetBar (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
     dice.onClick = [this] { dice.roll(); proc.randomise(); };
     locksB.onClick = [this] { diceMenu(); };
     undoB.setTooltip ("Undo"); redoB.setTooltip ("Redo"); copy.setTooltip ("Copy the current state to the other slot");
-    locksB.setTooltip ("Choose which sections the dice may change");
+    locksB.setTooltip ("Lock windows: a locked window keeps its settings when the dice rolls");
     proc.presets.addChangeListener (this);
     startTimerHz (20);
 }
@@ -604,7 +604,7 @@ void PresetBar::paint (juce::Graphics& g)
     arrow.addTriangle (ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3);
     g.setColour (pal.barInkDim); g.fillPath (arrow);
     // dice locks indicator
-    int nl = 0; for (bool l : proc.locks) nl += l ? 1 : 0;
+    const int nl = proc.lockedWindows().size();
     if (nl > 0)
     {
         g.setColour (pal.barInkDim); g.setFont (DroneLookAndFeel::font (8.0f, true));
@@ -664,15 +664,26 @@ void PresetBar::presetMenu()
 
 void PresetBar::diceMenu()
 {
-    static const char* names[] { "Source", "Filter + Envelopes", "Texture (Grain, Harmony)", "Spectral (Formant, Pitchmap, Gate)", "Space, Echo, Tape", "Modulation (LFOs)" };
+    auto* ed = findParentComponentOfClass<DroneEditor>();
+    if (ed == nullptr) return;
+    const auto wins = ed->windowList();
     juce::PopupMenu m;
-    m.addSectionHeader ("Dice may change:");
-    for (int i = 0; i < ProcessorBase::NumLocks; ++i) m.addItem (i + 1, names[i], true, ! proc.locks[(size_t) i]);
-    m.addSeparator(); m.addItem (100, "Roll the dice now");
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&locksB).withParentComponent (findParentComponentOfClass<DroneEditor>()), [this] (int r)
+    m.addSectionHeader ("Locked windows keep their settings when you roll the dice");
+    for (int i = 0; i < (int) wins.size(); ++i)
+        m.addItem (i + 1, juce::String (proc.isWindowLocked (wins[(size_t) i].first) ? "Locked:  " : "") + wins[(size_t) i].first, true, proc.isWindowLocked (wins[(size_t) i].first));
+    m.addSeparator();
+    m.addItem (99, "Unlock all", ! proc.lockedWindows().isEmpty());
+    m.addItem (100, "Roll the dice now");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&locksB).withParentComponent (ed), [this, wins] (int r)
     {
-        if (r == 100) proc.randomise();
-        else if (r > 0) { proc.locks[(size_t) r - 1] = ! proc.locks[(size_t) r - 1]; repaint(); }
+        if (r == 100) { dice.roll(); proc.randomise(); }
+        else if (r == 99) proc.clearLocks();
+        else if (r > 0 && r <= (int) wins.size())
+        {
+            const auto& w = wins[(size_t) r - 1];
+            proc.setWindowLock (w.first, w.second, ! proc.isWindowLocked (w.first));
+        }
+        repaint();
     });
 }
 
@@ -691,6 +702,81 @@ void PresetBar::askSave()
 }
 //==============================================================================
 // Deck: two rows of page keys on an aluminium strip, the active page as a crinkle-finish plate.
+//==============================================================================
+// Window keys: lock + copy
+WindowKeys::WindowKeys (ProcessorBase& p) : proc (p)
+{
+    for (auto* b : { &lock, &copy }) addAndMakeVisible (*b);
+    lock.setClickingTogglesState (true);
+    lock.onClick = [this]
+    {
+        proc.setWindowLock (name, ids, lock.getToggleState());
+        if (auto* ed = findParentComponentOfClass<DroneEditor>())
+            ed->setInfo ("Lock", lock.getToggleState() ? name + " is locked: the dice keeps its settings (choosing a preset still changes it)."
+                                                     : name + " is unlocked: the dice may change it again.");
+    };
+    copy.onClick = [this] { copyMenu(); };
+    startTimerHz (4);
+}
+
+void WindowKeys::setWindow (const juce::String& n, const juce::StringArray& i)
+{
+    name = n; ids = i;
+    lock.setTooltip ("Lock " + name + ": the dice leaves these settings alone (a chosen preset still sets them)");
+    copy.setTooltip ("Copy or paste the " + name + " settings, also into another drONE in your project");
+    lock.setToggleState (proc.isWindowLocked (name), juce::dontSendNotification);
+}
+
+void WindowKeys::resized()
+{
+    lock.setBounds (0, 0, getWidth() / 2 - 1, getHeight());
+    copy.setBounds (getWidth() / 2 + 1, 0, getWidth() / 2 - 1, getHeight());
+}
+
+void WindowKeys::timerCallback()
+{
+    const bool l = proc.isWindowLocked (name);
+    if (l != lock.getToggleState()) lock.setToggleState (l, juce::dontSendNotification);
+}
+
+void WindowKeys::copyMenu()
+{
+    const auto clip = juce::SystemClipboard::getTextFromClipboard();
+    const auto from = ProcessorBase::settingsWindow (clip);
+    juce::PopupMenu m;
+    m.addSectionHeader (name);
+    m.addItem (1, "Copy " + name + " settings");
+    m.addItem (2, from.isEmpty() ? juce::String ("Paste " + name + " settings") : ("Paste " + name + " settings  (copied from " + from + ")"), from.isNotEmpty());
+    m.addSeparator();
+    m.addItem (3, "Copy the whole sound");
+    m.addItem (4, "Paste the whole sound", from == "ALL");
+    juce::Component::SafePointer<WindowKeys> me (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&copy).withParentComponent (findParentComponentOfClass<DroneEditor>()), [me] (int r)
+    {
+        if (me == nullptr || r == 0) return;
+        auto* ed = me->findParentComponentOfClass<DroneEditor>();
+        auto say = [ed] (const juce::String& t) { if (ed) ed->setInfo ("Copy / paste", t); };
+        if (r == 1) { juce::SystemClipboard::copyTextToClipboard (me->proc.copySettings (me->name, me->ids)); say (me->name + " copied. Open another drONE and paste it there (copy key > Paste)."); }
+        else if (r == 3) { juce::SystemClipboard::copyTextToClipboard (me->proc.copySettings ("ALL", {})); say ("Whole sound copied."); }
+        else
+        {
+            juce::String w;
+            const int n = me->proc.pasteSettings (juce::SystemClipboard::getTextFromClipboard(), w, r == 2 ? me->ids : juce::StringArray());
+            say (n > 0 ? juce::String (n) + " settings pasted" + (w.isNotEmpty() ? " (from " + w + ")." : ".") : juce::String ("Nothing to paste here: copy a window of a drONE first."));
+        }
+    });
+}
+
+std::vector<std::pair<juce::String, juce::StringArray>> DroneEditor::windowList() const
+{
+    std::vector<std::pair<juce::String, juce::StringArray>> w;
+    for (auto& f : faceWindowIds) w.push_back (f);
+    if (deck)
+        for (int i = 0; i < deck->numPages(); ++i)
+            if (auto ids = deck->pageIds (i); ! ids.isEmpty()) w.push_back ({ deck->pageTitle (i), ids });
+    return w;
+}
+
 Deck::Deck (ProcessorBase& p, const Palette& pl, std::vector<Page> pg) : proc (p), pages (std::move (pg)), pal (pl)
 {
     built.resize (pages.size());
@@ -738,9 +824,35 @@ Deck::Deck (ProcessorBase& p, const Palette& pl, std::vector<Page> pg) : proc (p
             addChildComponent (*B.toggles.back());
         }
     }
+    pageKeys = std::make_unique<WindowKeys> (p);
+    addAndMakeVisible (*pageKeys);
     setOpaque (true);
     tabs[0]->setToggleState (true, juce::dontSendNotification);
     show (0);
+}
+
+juce::StringArray Deck::pageIds (int idx) const
+{
+    juce::StringArray ids;
+    if (idx < 0 || idx >= (int) pages.size()) return ids;
+    const auto& P = pages[(size_t) idx];
+    for (auto& k : P.knobs) ids.addIfNotAlreadyThere (k.first);
+    for (auto& c : P.combos) ids.addIfNotAlreadyThere (c.first);
+    for (auto& t : P.toggles) if (t.first != "bypGrain" && t.first != "bypSpec" && t.first != "bypSpace" && t.first != "bypTape") ids.addIfNotAlreadyThere (t.first);
+    if (P.custom)
+    {   // custom pages: their parameters by name
+        for (auto& d : paramDefs())
+        {
+            const juce::String id (d.id);
+            if (proc.apvts.getParameter (id) == nullptr) continue;
+            const bool lfo = id.startsWith ("lfo") && id.length() > 3 && juce::CharacterFunctions::isDigit (id[3]);
+            if ((P.title == "LFO" && (lfo || id.startsWith ("rnd")))
+                || (P.title == "MATRIX" && id.startsWith ("mod"))
+                || (P.title == "MACROS" && id.startsWith ("macro")))
+                ids.add (id);
+        }
+    }
+    return ids;
 }
 
 int Deck::pageIndex (const juce::String& title) const
@@ -753,6 +865,12 @@ void Deck::show (int idx)
 {
     current = juce::jlimit (0, (int) pages.size() - 1, idx);
     tabs[(size_t) current]->setToggleState (true, juce::dontSendNotification);
+    if (pageKeys)
+    {
+        const auto ids = pageIds (current);
+        pageKeys->setWindow (pages[(size_t) current].title, ids);
+        pageKeys->setVisible (! ids.isEmpty());
+    }
     for (size_t i = 0; i < built.size(); ++i)
     {
         const bool v = (int) i == current;
@@ -779,6 +897,7 @@ void Deck::resized()
     }
 
     const auto pl = plate();
+    if (pageKeys) pageKeys->setBounds (juce::roundToInt (pl.getX()) + 174, juce::roundToInt (pl.getY()) + 6, 48, 20);
     for (size_t i = 0; i < built.size(); ++i)
     {
         auto& B = built[i]; auto& P = pages[i];
@@ -1229,6 +1348,12 @@ void DroneEditor::build()
         F r[6] { { "harmony", "HARMONY" }, { "formant", "FORMANT" }, { "shimmer", "SHIMMER" }, { "decay", "DECAY" }, { "mix", "SPACE" }, { "out", "OUTPUT" } };
         std::copy (l, l + 6, left); std::copy (r, r + 6, right);
     }
+    faceWindowIds.clear();
+    for (int i = 0; i < 6; ++i)
+    {
+        if (juce::String (left[i].id) != "out") faceWindowIds[proc.synth ? "SOURCE" : "PROCESSOR"].add (left[i].id);
+        if (juce::String (right[i].id) != "out") faceWindowIds[proc.synth ? "TEXTURE" : "PROCESSOR"].add (right[i].id);
+    }
     const auto& lay = geo::get (proc.synth);
     const int rowY[2] { 92, 212 };
     for (int i = 0; i < 6; ++i)
@@ -1498,7 +1623,15 @@ void DroneEditor::buildSections()
     {
         auto* s2 = sec.get();
         // no fold keys on the panel any more; a module that is still folded (older sessions) shows its rail,
-        // and a click on the rail brings it back
+        // and a click on the rail brings it back. Modules with settings carry the lock + copy keys instead.
+        if (auto it = faceWindowIds.find (s2->name); it != faceWindowIds.end())
+        {
+            s2->keys = std::make_unique<WindowKeys> (proc);
+            s2->keys->setWindow (s2->name, it->second);
+            s2->addAndMakeVisible (*s2->keys);
+            const auto fp = defs[(size_t) s2->index].fold;
+            s2->keys->setBounds (fp.x - 30, fp.y - 3, 48, 20);
+        }
         auto rail = std::make_unique<Rail> (s2->name, s2->row == 0);
         rail->setComponentID ("rail");
         rail->onClick = [this, s2] { toggleSection (s2->index); };

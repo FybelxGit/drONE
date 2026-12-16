@@ -168,7 +168,14 @@ int main (int argc, char** argv)
             else if (type == "redo") in.p->undo.redo();
             else if (type == "txn") in.p->undo.beginNewTransaction();
             else if (type == "dice") in.p->randomise();
-            else if (type == "lock") in.p->locks[(size_t) (int) e["n"]] = (bool) e["on"];
+            else if (type == "lock")
+            {   // older scripts number the windows; map them to window names
+                static const char* names[] { "SOURCE", "FILT ENV", "TEXTURE", "SPECTRAL", "SPACE", "LFO" };
+                const juce::String w = e.hasProperty ("w") ? e["w"].toString() : juce::String (names[juce::jlimit (0, 5, (int) e["n"])]);
+                juce::StringArray ids;
+                for (auto& wi : ed.windowList()) if (wi.first == w) ids = wi.second;
+                in.p->setWindowLock (w, ids, (bool) e["on"]);
+            }
             else if (type == "fold") ed.setFoldMask ((int) e["mask"]);
             else if (type == "skin") ed.applySkin ((int) e["n"]);
             else if (type == "on") { for (auto& n : *e["n"].getArray()) { in.pending.addEvent (juce::MidiMessage::noteOn (1, (int) n, (juce::uint8) (int) e.getProperty ("vel", 96)), 0); in.held.push_back ((int) n); } }

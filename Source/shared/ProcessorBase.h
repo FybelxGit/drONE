@@ -89,8 +89,20 @@ public:
     int getABSlot() const { return abCurrent; }
     void switchAB (int slot);
     void copyABToOther();
-    enum LockGroup { LockSource, LockFilterEnv, LockTexture, LockSpectral, LockSpace, LockMod, NumLocks };
-    std::array<bool, NumLocks> locks {};
+    // ---- per-window dice locks: a locked window keeps its settings when the dice rolls (not when a preset is chosen).
+    // Kept in the state as <LOCKS><W name=".." ids="a,b,c"/></LOCKS>, so they survive save/reload of the project.
+    void setWindowLock (const juce::String& window, const juce::StringArray& ids, bool locked);
+    bool isWindowLocked (const juce::String& window) const;
+    juce::StringArray lockedWindows() const;
+    void clearLocks();
+
+    // ---- copy / paste settings between drONE instances (through the system clipboard text)
+    /** "drONE settings" text with the real values of `ids` (all parameters if empty). */
+    juce::String copySettings (const juce::String& window, const juce::StringArray& ids) const;
+    /** applies a copied block; returns the number of parameters set (0: not a drONE block or for the other plug-in).
+        `windowOut` gets the window name the block was copied from. Only `onlyIds` are applied if not empty. */
+    int pasteSettings (const juce::String& text, juce::String& windowOut, const juce::StringArray& onlyIds = {});
+    static juce::String settingsWindow (const juce::String& text);
     void randomise();
     /** Silence now: every voice, the arpeggiator, reverb, echo, tape, grain and spectral buffers are cleared,
         held keys are released. For the long drone tails (e.g. before choosing another preset). */

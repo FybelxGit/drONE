@@ -246,11 +246,18 @@ s += [P("Jede Reglerbewegung kommt in den Undo-Verlauf. <b>UNDO</b> und <b>REDO<
         "und vor. <b>A</b> und <b>B</b> sind zwei vollständige Klangspeicher: Man stellt in A einen Klang ein, wechselt zu B, "
         "probiert etwas anderes und vergleicht per Klick. <b>A&gt;B</b> kopiert den aktuellen Speicher in den anderen.")]
 s += [Paragraph("Würfel mit Sperren", h2)]
-s += [P("Der <b>Würfel</b> erzeugt einen neuen Klang (er rollt dabei kurz) in sinnvollen Grenzen. Unter <b>LOCKS</b> wählt man, welche Bereiche der "
-        "Würfel verändern darf: Quelle, Filter und Hüllkurven, Textur, Spektral, Raum/Echo/Tape, Modulation. "
-        "Gesperrte Bereiche bleiben unverändert; die Anzahl steht rechts neben dem Schalter. Ein Würfelwurf lässt "
-        "sich mit Undo zurücknehmen.")]
-s += [shot("11b_dice_locks.png", "Abb. 8: Das LOCKS-Menü. Hier dürfen Textur und Spektral nicht verändert werden.", width=CW * 0.6)]
+s += [P("Der <b>Würfel</b> erzeugt einen neuen Klang (er rollt dabei kurz) in sinnvollen Grenzen. Jedes Fenster (SOURCE, TEXTURE, "
+        "PROCESSOR und jede Seite wie OSC A, OSC B, FILTER, PITCHMAP) hat oben rechts ein <b>Schloss</b>. Ein geschlossenes, rotes "
+        "Schloss hält die Einstellungen dieses Fensters fest, wenn gewürfelt wird. Wählt man dagegen ein festes Preset, übernehmen "
+        "auch gesperrte Fenster dessen Werte; die Sperre bleibt aber für den nächsten Wurf bestehen. <b>LOCKS</b> zeigt alle Fenster "
+        "mit ihrem Sperr-Zustand, hebt alle Sperren auf oder würfelt direkt; die Anzahl steht rechts neben dem Schalter. Die Sperren "
+        "werden mit dem Projekt gespeichert, nicht im Preset. Ein Würfelwurf lässt sich mit Undo zurücknehmen.")]
+s += [shot("11b_dice_locks.png", "Abb. 8: Das Schloss am Fenster TEXTURE ist zu: Der Würfel lässt Textur (und hier zusätzlich OSC B) unverändert.", width=CW * 0.6)]
+s += [Paragraph("Einstellungen zwischen Instanzen übertragen", h2)]
+s += [P("Neben dem Schloss sitzt die <b>Kopier-Taste</b>. <i>Copy &lt;Fenster&gt; settings</i> legt die Werte dieses Fensters in die "
+        "Zwischenablage, in einer anderen drONE-Instanz im selben Projekt (oder in drONE FX) fügt <i>Paste</i> an derselben Stelle sie ein, "
+        "z. B. die Pitchmap mit Tonart, Skala und A4-Referenz für alle Spuren. <i>Copy / Paste the whole sound</i> überträgt alle Einstellungen. "
+        "Werte, die das andere Plugin nicht hat, werden übersprungen.")]
 s += [PageBreak()]
 
 # 4 ---------------------------------------------------------------
@@ -331,7 +338,7 @@ s += [P("<b>FORMANT</b> verschiebt die Klangfarbe unabhängig von der Tonhöhe, 
 s += [shot("23_fx_pitchmap_night.png", "Abb. 18: Pitchmap in drONE FX (Nachtversion). Die Lampen zeigen die aktiven Töne der Skala; ein Klick schaltet die Grundtonart.", crop=DECK_FX)]
 s += [Paragraph("Key Detector", h2)]
 s += [P("Die Seite <b>KEY</b> erkennt wie Auto-Key die Tonart einer Melodie. <b>DETECT</b> einschalten und die Melodie oder Akkorde "
-        "spielen: In drONE FX wird das Eingangssignal analysiert, im Instrument werden die gespielten Noten (nach Akkord-Modus und Arpeggiator) ausgewertet, deshalb steht dort die Stimmung immer auf 440 Hz. Nach wenigen "
+        "spielen: Beide Plugins analysieren ihren <i>Ausgang</i>, also das, was tatsächlich klingt, mit Verstimmung, Oktaven und Pitch-Effekten. Ein Preset, dessen Oszillator eine Quinte höher steht, wird deshalb in der Tonart erkannt, die man hört, nicht in der der gedrückten Taste. Nach wenigen "
         "Sekunden zeigt die Anzeige Grundton, Tonleiter (Dur, Moll, Dorisch, Mixolydisch, Lydisch, Phrygisch, Harmonisch Moll), "
         "die Stimmung als A4 in Hz und die Abweichung von 440 Hz in Cent. Die Balken zeigen, wie oft jeder Ton vorkommt; "
         "die Töne der erkannten Tonleiter leuchten hell. <b>SEND TO PITCHMAP</b> übernimmt Grundton, Tonleiter und A4-Referenz "

@@ -102,6 +102,7 @@ juce::ValueTree PresetManager::presetTree (const juce::String& name) const
     copy.setProperty ("plugin", pluginTag(), nullptr);
     copy.removeProperty ("samplePath", nullptr);   // a path on this computer means nothing elsewhere
     copy.removeProperty ("midiMap", nullptr);
+    copy.removeChild (copy.getChildWithName ("LOCKS"), nullptr);   // dice locks belong to the session, not to a preset
     return copy;
 }
 

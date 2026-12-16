@@ -223,9 +223,9 @@ int main (int argc, char** argv)
         fav.replaceWithText ("Synth|Monolith\nSynth|Cathedral Halo\nSynth|Dust Choir\nSynth|Northern Lights\n");
     }
     shoot (true, 7, dir.getChildFile ("11_preset_browser.png"), {}, {}, [] (drone::ProcessorBase&, drone::DroneEditor& e) { e.openBrowser(); });
-    shoot (true, 7, dir.getChildFile ("11b_dice_locks.png"), {}, [] (drone::ProcessorBase& p) { p.locks[2] = p.locks[3] = true; },
+    shoot (true, 7, dir.getChildFile ("11b_dice_locks.png"), {}, [] (drone::ProcessorBase& p) { p.setWindowLock ("TEXTURE", { "gSize", "harmony", "shimmer", "mix", "releaseEnv" }, true); p.setWindowLock ("OSC B", { "waveB", "levelB", "octB", "semiB", "unisonB", "detuneB" }, true); },
            [] (drone::ProcessorBase&, drone::DroneEditor& e) { clickButton (e, "LOCKS"); }, false, { 520, 0, 440, 300 }, true);
-    shoot (true, 7, dir.getChildFile ("12_topbar.png"), {}, [] (drone::ProcessorBase& p) { p.locks[2] = p.locks[3] = true; },
+    shoot (true, 7, dir.getChildFile ("12_topbar.png"), {}, [] (drone::ProcessorBase& p) { p.setWindowLock ("TEXTURE", { "gSize", "harmony", "shimmer", "mix", "releaseEnv" }, true); p.setWindowLock ("OSC B", { "waveB", "levelB", "octB", "semiB", "unisonB", "detuneB" }, true); },
            {}, false, { 0, 0, 960, 40 });
     // sample import
     shoot (true, 7, dir.getChildFile ("13_sample.png"), "SAMPLE", [smp] (drone::ProcessorBase& p) { p.loadAudioFile (smp); setP (p, "smpStart", 0.2f); });

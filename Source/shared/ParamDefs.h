@@ -87,7 +87,7 @@ inline const std::vector<ParamDef>& paramDefs()
         { "unisonB",  "Osc B Unison",   1, 7, 1, 0, 1, "", {}, false, kSynth },
         { "detuneB",  "Osc B Detune",   0, 50, 6, 0, 0, "ct", {}, false, kSynth },
         { "sub",      "Sub",            0, 1, 0.3f, 0, 0, "", {}, false, kSynth },
-        { "noise",    "Noise",          0, 1, 0.05f, 0, 0, "", {}, false, kSynth },
+        { "noise",    "Noise",          0, 1, 0.0f, 0, 0, "", {}, false, kSynth },
         { "noiseColor","Noise Color",   0, 1, 0.5f, 0, 0, "", {}, false, kSynth },
         { "oscDrift", "Analog Drift",   0, 1, 0.3f, 0, 0, "", {}, false, kSynth },
         { "cutoff",   "Cutoff",        40, 18000, 2500, 1200, 0, "Hz", {}, false, kSynth },

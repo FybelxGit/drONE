@@ -40,7 +40,7 @@ Ausführliches Handbuch: [`docs/drONE Handbuch.pdf`](docs/drONE%20Handbuch.pdf)
 ## Neu in 1.2
 
 - **Über 1000 Factory-Presets**: drONE hat jetzt 608, drONE FX 406 Presets in denselben Kategorien. Die neuen sind Variationen und Mischungen der handgebauten Presets jeder Kategorie (`tools/gen_presets.py`), jedes einzeln auf Lautstärke eingemessen und auf NaN/Stille geprüft.
-- **Bedienung**: Einklapp-Tasten entfernt, STOP-Taste gegen überlappende Ausklänge (auch in den Lite-Versionen), Preset-Auswahl als Menü nach Kategorien plus eigene Library-Taste, Würfel-Symbol mit Animation, Logo führt zur Startseite und reagiert auf den Klang, Kabel sitzen genau in den Buchsen, Oszilloskop ohne überlappende Anzeige.
+- **Bedienung**: Einklapp-Tasten entfernt, STOP-Taste gegen überlappende Ausklänge (auch in den Lite-Versionen), Preset-Auswahl als Menü nach Kategorien plus eigene Library-Taste, Würfel-Symbol mit Animation, Schloss und Kopier-Taste an jedem Fenster, Logo führt zur Startseite und reagiert auf den Klang, Kabel sitzen genau in den Buchsen, Oszilloskop ohne überlappende Anzeige.
 - **CLAP-Format** für alle vier Plugins (Bitwig, Reaper, FL Studio 2024+ und weitere), gebaut mit [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions).
 - **Audio Unit** für alle vier Plugins (Logic Pro, GarageBand, MainStage), bei jedem Build mit Apples `auval` geprüft.
 - **Presets teilen**: `SAVE` öffnet ein Menü mit *Preset exportieren* (eine `.drone`-Datei zum Verschicken), *Presets importieren* (`.drone`-Dateien oder ein `.zip`-Pack), *Alle eigenen Presets als Pack exportieren* und *Preset-Ordner zeigen*. `.drone`- und `.zip`-Dateien lassen sich auch einfach aufs Plugin ziehen; der Preset-Browser hat dafür die Taste `IMPORT`. Jede Datei weiß, ob sie für drONE oder drONE FX ist, falsche werden übersprungen.
@@ -54,8 +54,8 @@ Ausführliches Handbuch: [`docs/drONE Handbuch.pdf`](docs/drONE%20Handbuch.pdf)
 - **Sample-Import**: Audiodatei aufs Fenster ziehen. Instrument: Sample-Oszillator; FX: Capture-Speicher.
 - **MIDI Learn** per Rechtsklick auf jeden Regler.
 - **Klang**: Raumtypen Hall/Plate/Room/Cathedral mit Ducking, Tape-Echo (sync), Tape/Lo-Fi (Wow, Flutter, Sättigung, Hiss, Crackle, Age) mit VU-Meter, Spectral Freeze, Arpeggiator + Akkord-Modus, Mono/Legato mit Glide, Sidechain-Eingang in drONE FX.
-- **Bedienung**: Undo/Redo, A/B-Vergleich, Würfel mit Sperren, Info-Leiste mit Erklärungen.
-- **Key Detector** (Seite KEY): erkennt Grundton, Tonleiter und Stimmung (A4 in Hz, Cent zu 440 Hz) der gespielten Melodie und schickt sie per Knopfdruck an die Pitchmap (neuer Regler A4 REF). drONE FX analysiert das Eingangssignal, das Instrument die gespielten Noten.
+- **Bedienung**: Undo/Redo, A/B-Vergleich, Würfel mit Schloss pro Fenster (gesperrte Fenster bleiben beim Würfeln erhalten), Einstellungen eines Fensters per Kopier-Taste in andere drONE-Instanzen übertragen, Info-Leiste mit Erklärungen.
+- **Key Detector** (Seite KEY): erkennt Grundton, Tonleiter und Stimmung (A4 in Hz, Cent zu 440 Hz) der gespielten Melodie und schickt sie per Knopfdruck an die Pitchmap (neuer Regler A4 REF). Beide Plugins analysieren ihren Ausgang, also den Klang mit Verstimmung und Pitch-Effekten, nicht die gedrückten Tasten.
 - **Skins**: Classic, Night, Ivory, Navy, Moss, Oxblood, Arctic (pro Plugin gespeichert). drONE FX hat eine eigene Anordnung (Scope links, breite Prozessor-Platte) und startet im Ivory-Skin.
 - **Release**: Installer für Windows (Inno Setup), macOS (.pkg, optional signiert und notarisiert) und Linux; Qualitätsstufen Eco/HQ/Ultra mit Oversampling, CPU-Anzeige.
 

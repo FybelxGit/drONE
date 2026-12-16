@@ -4,6 +4,8 @@
 //   Library  three book spines and a leaning one: opens the full preset library
 //   Dice     a die; rolls (tumbles, shows changing faces) when clicked
 //   Fold     chevron up under a bar: fold this module away
+//   Lock     padlock, closed and red while the button is on (the window keeps its settings when the dice rolls)
+//   Copy     two sheets: copy / paste the window's settings
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "DroneLookAndFeel.h"
 #include <array>
@@ -14,7 +16,7 @@ namespace drone
 class IconButton : public juce::Button, private juce::Timer
 {
 public:
-    enum class Kind { Stop, Library, Dice, Fold };
+    enum class Kind { Stop, Library, Dice, Fold, Lock, Copy };
 
     IconButton (Kind k, const juce::String& name, const juce::String& tip) : juce::Button (name), kind (k)
     {
@@ -72,6 +74,31 @@ public:
                 chev.lineTo (c.x, c.y - s * 0.06f);
                 chev.lineTo (c.x + w * 0.42f, c.y + s * 0.26f);
                 g.strokePath (chev, juce::PathStrokeType (juce::jmax (1.6f, s * 0.13f), juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+                break;
+            }
+            case Kind::Lock:
+            {
+                const bool on = getToggleState();
+                if (on) g.setColour (juce::Colour (0xffc22a18));
+                const float bw = s * 0.50f, bh = s * 0.38f;
+                const auto body = juce::Rectangle<float> (bw, bh).withCentre ({ c.x, c.y + s * 0.13f });
+                g.fillRoundedRectangle (body, s * 0.05f);
+                juce::Path shackle;   // closed: both legs in the body; open: right leg lifted out
+                const float r = bw * 0.30f, top = body.getY() - bh * 0.95f, lift = on ? 0.0f : s * 0.12f;
+                shackle.startNewSubPath (c.x - r, body.getY());
+                shackle.lineTo (c.x - r, top + r - lift);
+                shackle.addCentredArc (c.x, top + r - lift, r, r, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
+                shackle.lineTo (c.x + r, on ? body.getY() : body.getY() - s * 0.18f);
+                g.strokePath (shackle, juce::PathStrokeType (juce::jmax (1.4f, s * 0.10f)));
+                break;
+            }
+            case Kind::Copy:
+            {
+                const float w = s * 0.38f, h = s * 0.48f, o = s * 0.12f;
+                const auto back = juce::Rectangle<float> (w, h).withCentre ({ c.x - o * 0.5f, c.y - o * 0.5f });
+                const auto front = back.translated (o, o);
+                g.drawRect (back, juce::jmax (1.2f, s * 0.07f));
+                g.fillRect (front);
                 break;
             }
             case Kind::Dice:

@@ -46,7 +46,7 @@ CAP = {"echoFb": 0.82, "reso": 0.78, "shimmer": 0.85, "tapeHiss": 0.5, "tapeCrac
 
 # parameters worth moving, per plug-in (besides what the parent already sets)
 POOL = {
-    "synth": ["waveA", "waveB", "detuneA", "unisonA", "levelB", "semiB", "sub", "noise", "noiseColor", "oscDrift", "cutoff", "reso",
+    "synth": ["waveA", "waveB", "detuneA", "unisonA", "levelB", "semiB", "sub", "oscDrift", "cutoff", "reso",
               "fEnv", "lfoRate", "lfoDepth", "attack", "releaseEnv", "gSize", "density", "stretch", "posScatter", "spread", "drift",
               "harmony", "chord", "scale", "formant", "vowel", "vowelAmt", "motion", "mix", "decay", "vSize", "damp", "shimmer",
               "vMod", "tapeWow", "tapeFlutter", "tapeSat", "tapeAge", "echoMix", "echoFb", "echoTone", "spaceType", "one"],
@@ -204,6 +204,8 @@ for kind in ("synth", "fx"):
             t = trims.get((kind, name))
             if t is not None and t[0] == "drop": continue
             vals["out"] = float(t[0]) if t is not None else 0.0
+            for quiet in ("noise", "tapeHiss", "tapeCrackle"):   # no preset starts with a noise floor
+                if quiet in vals or quiet in defs and kind == "synth" and quiet == "noise": vals[quiet] = 0.0
             rows.append((name, cat, vals))
     count[kind] = len(rows)
     fn = "synthPresetsExtra" if kind == "synth" else "fxPresetsExtra"
