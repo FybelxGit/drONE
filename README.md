@@ -4,7 +4,7 @@
 
 **Drei Looks, ein Klang:** drONE gibt es als **drONE Analog Series** (das Hardware-Panel), **drONE Ink Series** (Tintendruck auf Papier über Moos, mit Tag- und Nacht-Skin) und **drONE Mythic Series** (Nebelwald hinter Milchglas mit leuchtendem Siegel). Jede Serie hat alle vier Plugins (drONE, drONE FX, drONE Lite, drONE FX Lite) mit denselben Funktionen und Presets; man installiert die Looks, die man mag.
 
-![drONE Ink Series](docs/shots/series_ink_day_synth.png)
+![drONE Ink Series](docs/shots/drONE_Ink_Series_preview.jpg)
 
 **Freie, quelloffene Ambient-Drone-Plugins (VST3 / AU / CLAP / Standalone) für Windows, macOS und Linux.**
 Kostenlos, ohne Konto und ohne Internetverbindung. Lizenz: [AGPL-3.0](LICENSE).

@@ -352,6 +352,7 @@ private:
     std::unique_ptr<InfoBar> info;
     std::unique_ptr<InkDropdown> inkDrop;   // Ink: category overview below the preset card
     std::unique_ptr<InkLibrary> inkLib;     // Ink: the library of prints
+    std::unique_ptr<juce::Component> inkSpatter;   // Ink: splashes in front of the panel
     std::unique_ptr<PresetBrowser> browser;
     juce::TooltipWindow tooltips { this, 600 };
 

@@ -272,6 +272,44 @@ float drawInkLogo (juce::Graphics& g, juce::Point<float> tl, float h, juce::Colo
     return end - tl.x;
 }
 
+juce::Image renderInkSplash (juce::uint32 seed, int w, int h, juce::Colour ink)
+{
+    w = juce::jmax (8, w); h = juce::jmax (8, h);
+    juce::Random rng ((juce::int64) seed * 92821 + 7);
+    const float m = (float) juce::jmin (w, h);
+    const float cx = (float) w * (0.40f + 0.2f * rng.nextFloat()), cy = (float) h * (0.40f + 0.2f * rng.nextFloat());
+    const float r = m * (0.24f + 0.06f * rng.nextFloat());
+    const Noise n { seed, r * 0.9f, 3 };
+    Buf b (w, h);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+        {
+            const float d = std::hypot ((float) x - cx, ((float) y - cy) * 1.1f) / r;
+            b.at (x, y) = juce::jlimit (0.0f, 1.0f, (1.0f - d + (n.at ((float) x, (float) y) - 0.5f) * 0.9f) * 10.0f);
+        }
+    for (int k = 0, cnt = 10 + rng.nextInt (12); k < cnt; ++k)
+    {   // drops thrown off the blot, smaller further out
+        const float a = rng.nextFloat() * juce::MathConstants<float>::twoPi, t = rng.nextFloat();
+        const float dist = r * (1.15f + 1.5f * t);
+        disc (b, cx + std::cos (a) * dist, cy + std::sin (a) * dist * 0.85f, juce::jmax (0.8f, r * (0.16f - 0.11f * t) * (0.6f + 0.6f * rng.nextFloat())));
+    }
+    if (rng.nextFloat() < 0.6f)
+    {   // a short run downwards
+        const float x0 = cx + (rng.nextFloat() - 0.5f) * r, L = r * (0.8f + rng.nextFloat());
+        for (int q = 0; q < (int) L; ++q)
+        {
+            const float tt = (float) q / L;
+            disc (b, x0, cy + r * 0.7f + (float) q, juce::jmax (0.7f, r * 0.12f * (1.0f - 0.6f * tt)));
+        }
+    }
+    juce::Image img (juce::Image::ARGB, w, h, true);
+    {
+        juce::Image::BitmapData bd (img, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) bd.setPixelColour (x, y, ink.withAlpha (b.at (x, y)));
+    }
+    return shadeInkPrint (img, ink);
+}
+
 juce::Image shadeInkPrint (const juce::Image& flat, juce::Colour ink)
 {
     const int w = flat.getWidth(), h = flat.getHeight();
