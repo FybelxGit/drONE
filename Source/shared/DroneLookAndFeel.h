@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "Series.h"
 
 namespace drone
 {
@@ -27,6 +28,9 @@ struct Palette
     bool night = false;
     bool darkScope = false;
     int skin = 0;
+    // Ink / Mythic series: the ink on light ground (paper) and on dark ground (moss bed, frosted glass)
+    int series = 0;
+    juce::Colour paperInk { 0xff141614 }, bedInk { 0xffe9e7e1 };
 
     static Palette day() { return {}; }
     static Palette nightMode()
@@ -69,8 +73,42 @@ inline const Skin& currentSkin() { return skins()[(size_t) juce::jlimit (0, (int
 /** true for the night skin (kept for the places that dim things at night). */
 inline bool nightSkin() { return currentSkin().dark; }
 
+/** Ink series: skin 0 = day (white paper, black ink), 1 = night (black paper, light ink).
+    Mythic series: one skin (light glyphs on frosted glass). */
+inline Palette seriesPalette (Series s, bool night)
+{
+    Palette p;
+    p.series = (int) s; p.skin = night ? 1 : 0;
+    p.bar = juce::Colours::transparentBlack;
+    if (s == Series::Ink)
+    {
+        p.paperInk = night ? juce::Colour (0xffe6e4de) : juce::Colour (0xff141614);
+        p.bedInk = juce::Colour (0xffe9e7e1);
+        p.silk = p.bedInk; p.silkDim = juce::Colour (0xffa29f97);
+        p.barInk = p.paperInk; p.barInkDim = p.paperInk.withAlpha (0.62f);
+        p.creamInk = p.paperInk;
+        p.keyInk = p.paperInk;
+        p.led = juce::Colour (0xffc0392b); p.ledOff = juce::Colour (0x00000000);   // vermilion seal red
+        p.modRing = juce::Colour (0xffc0392b);
+        p.night = night; p.darkScope = night;
+    }
+    else
+    {
+        p.paperInk = p.bedInk = juce::Colour (0xfff1f4ef);
+        p.silk = p.paperInk; p.silkDim = juce::Colour (0xffaab6ad);
+        p.barInk = p.paperInk; p.barInkDim = p.silkDim;
+        p.creamInk = p.paperInk; p.keyInk = p.paperInk;
+        p.led = juce::Colour (0xffe4fbe9); p.ledOff = juce::Colour (0x00000000);
+        p.modRing = juce::Colour (0xff9ff0c4);
+        p.ch1 = juce::Colour (0xffe9fff0); p.ch2 = juce::Colour (0xff9ff0c4);
+        p.night = true; p.darkScope = true;
+    }
+    return p;
+}
+
 inline Palette paletteFor (int index)
 {
+    if (currentSeries() != Series::Analog) return seriesPalette (currentSeries(), index == 1);
     const Skin& sk = skins()[(size_t) index];
     Palette p = sk.dark ? Palette::nightMode() : Palette::day();
     p.silk = juce::Colour (sk.silk); p.silkDim = juce::Colour (sk.silkDim);
@@ -106,7 +144,20 @@ public:
 
     /** Panel knob. kind: "black" (Prophet), "scope" (cream oscilloscope knob). */
     static void drawKnob (juce::Graphics&, juce::Rectangle<float> area, float pos, float start, float end,
-                          const juce::String& kind, const Palette& pal, bool hover, int seed = 0);
+                          const juce::String& kind, const Palette& pal, bool hover, int seed = 0, bool onDark = false);
+    /** Ink / Mythic: the value marks around a knob (ink ticks filled up to the value / a glowing arc). */
+    static void drawSeriesScale (juce::Graphics&, juce::Point<float> c, float r, float pos, float start, float end,
+                                 juce::Colour ink, const Palette& pal);
+
+    /** Ink / Mythic: does this component sit on dark ground? (night paper, the moss bed, frosted glass) */
+    bool onDark (const juce::Component& c) const;
+    /** The colour to print with on the ground this component sits on. */
+    juce::Colour inkFor (const juce::Component& c) const { return onDark (c) ? pal.bedInk : pal.paperInk; }
+    bool series() const noexcept { return pal.series != 0; }
+private:
+    void drawSeriesButton (juce::Graphics&, juce::Button&, const juce::String& style, bool over, bool down);
+    void drawSeriesButtonText (juce::Graphics&, juce::TextButton&, const juce::String& style, bool down);
+public:
     /** Printed scale (ticks + 0/10) around a knob, in silkscreen ink. */
     static void drawScale (juce::Graphics&, juce::Point<float> c, float r, float start, float end, juce::Colour ink, bool numbers);
     /** Small 3 mm LED in a black bezel, as seen on real gear. */

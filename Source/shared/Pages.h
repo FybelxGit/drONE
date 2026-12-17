@@ -138,6 +138,10 @@ public:
     std::function<void()> onClose;
 
 private:
+    void paintSeries (juce::Graphics&);
+    juce::Colour seriesFg() const;
+    std::map<juce::String, juce::Image> thumbs;   // Ink: print thumbnails per preset
+
     int getNumRows() override { return (int) rows.size(); }
     void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
     void listBoxItemClicked (int row, const juce::MouseEvent&) override;

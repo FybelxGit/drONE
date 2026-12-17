@@ -5,6 +5,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "shared/ProcessorBase.h"
 #include "shared/FileOps.h"
+#include "shared/SeriesArt.h"
 #include "shared/DroneEditor.h"
 #include <cstdio>
 
@@ -344,6 +345,60 @@ int main (int argc, char** argv)
             if (auto os = f.createOutputStream()) png.writeImageToStream (img, *os);
             check (f.getSize() > 0, "browser snapshot " + f.getFileName());
         }
+    }
+
+    // ---- the three series: names, artwork, editors
+    {
+        check (productName (Series::Analog, true, false) == "drONE Analog" && productName (Series::Ink, false, true) == "drONE Ink FX Lite"
+               && productName (Series::Mythic, false, false) == "drONE Mythic FX", "series product names");
+        check (seriesImage ("ink_synth_day").getWidth() == 1920 && seriesImage ("myth_fx").getHeight() == 1340 && seriesImage ("ink_lite_night").isValid(),
+               "series backgrounds are embedded");
+        check (seriesTypeface (true, false) != nullptr && seriesTypeface (false, true) != nullptr, "series type faces are embedded");
+        PrintDNA d; d.bright = 0.7f; d.space = 0.6f; d.grain = 0.4f; d.harmony = 0.5f; d.release = 0.8f;
+        auto coverage = [] (const juce::Image& im, bool& mirrored)
+        {
+            juce::Image::BitmapData bd (im, juce::Image::BitmapData::readOnly);
+            int ink = 0, sym = 0, tot = 0;
+            for (int y = 0; y < im.getHeight(); ++y)
+                for (int x = 0; x < im.getWidth(); ++x)
+                {
+                    const auto a = bd.getPixelColour (x, y).getAlpha();
+                    if (a > 128) ++ink;
+                    const int mx = 2 * (im.getWidth() / 2) - x;
+                    if (mx >= 0 && mx < im.getWidth()) { ++tot; if ((a > 128) == (bd.getPixelColour (mx, y).getAlpha() > 128)) ++sym; }
+                }
+            mirrored = sym > tot * 98 / 100;
+            return (float) ink / (float) (im.getWidth() * im.getHeight());
+        };
+        const auto p1 = renderInkPrint (d, printSeed ("Mire Light"), 240, 180, juce::Colours::black);
+        const auto p2 = renderInkPrint (d, printSeed ("Mire Light"), 240, 180, juce::Colours::black);
+        const auto p3 = renderInkPrint (d, printSeed ("Glass Rain"), 240, 180, juce::Colours::black);
+        bool mir = false;
+        const float cov = coverage (p1, mir);
+        int same = 0, differ = 0;
+        {
+            juce::Image::BitmapData a (p1, juce::Image::BitmapData::readOnly), b (p2, juce::Image::BitmapData::readOnly), c (p3, juce::Image::BitmapData::readOnly);
+            for (int y = 0; y < 180; ++y) for (int x = 0; x < 240; ++x)
+            {
+                if (a.getPixelColour (x, y) == b.getPixelColour (x, y)) ++same;
+                if ((a.getPixelColour (x, y).getAlpha() > 128) != (c.getPixelColour (x, y).getAlpha() > 128)) ++differ;
+            }
+        }
+        check (same == 240 * 180 && differ > 240 * 180 / 20, "ink print: same preset = same print, other preset = other print");
+        check (mir && cov > 0.08f && cov < 0.45f, "ink print is mirrored, " + juce::String (cov * 100.0f, 1) + " % ink");
+        check (! Sigil (7).path ({ 100, 100 }, 200, 120, 1, 1, 1).isEmpty(), "sigil path");
+        for (auto look : { Series::Ink, Series::Mythic })
+            for (int kind = 0; kind < 4; ++kind)
+            {
+                ProcessorBase pr (kind % 2 == 0, kind >= 2, look);
+                pr.setPlayConfigDetails (pr.synth ? 0 : 2, 2, 48000.0, 512); pr.prepareToPlay (48000.0, 512);
+                std::unique_ptr<juce::AudioProcessorEditor> ed (pr.createEditor());
+                ed->setVisible (true);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
+                auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+                check (img.isValid() && pr.getName() == productName (look, pr.synth, pr.lite), "editor of " + pr.getName());
+            }
+        currentSeries() = Series::Analog;
     }
 
     // ---- restore the user's presets

@@ -2,6 +2,10 @@
 
 ![drONE](docs/logo/drONE_logo_dust.svg)
 
+**Drei Looks, ein Klang:** drONE gibt es als **drONE Analog Series** (das Hardware-Panel), **drONE Ink Series** (Tintendruck auf Papier über Moos, mit Tag- und Nacht-Skin) und **drONE Mythic Series** (Nebelwald hinter Milchglas mit leuchtendem Siegel). Jede Serie hat alle vier Plugins (drONE, drONE FX, drONE Lite, drONE FX Lite) mit denselben Funktionen und Presets; man installiert die Looks, die man mag.
+
+![drONE Ink Series](docs/shots/series_ink_day_synth.png)
+
 **Freie, quelloffene Ambient-Drone-Plugins (VST3 / AU / CLAP / Standalone) für Windows, macOS und Linux.**
 Kostenlos, ohne Konto und ohne Internetverbindung. Lizenz: [AGPL-3.0](LICENSE).
 
@@ -10,11 +14,11 @@ Kostenlos, ohne Konto und ohne Internetverbindung. Lizenz: [AGPL-3.0](LICENSE).
 ## Download und Installation
 
 1. Unter [**Releases**](../../releases/latest) die Datei für dein System herunterladen:
-   - **Windows:** `drONE-…-Windows-Setup.exe` ausführen und durchklicken. Alle vier Plugins landen als VST3 in `C:\Program Files\Common Files\VST3` und als CLAP in `C:\Program Files\Common Files\CLAP`, diese Ordner findet jede DAW von selbst. Ohne Installer: `drONE-…-Windows-Portable.zip` (Anleitung liegt bei).
+   - **Windows:** `drONE-…-Windows-Setup.exe` ausführen und durchklicken (die Looks lassen sich einzeln abwählen). Die Plugins landen als VST3 in `C:\Program Files\Common Files\VST3` und als CLAP in `C:\Program Files\Common Files\CLAP`, diese Ordner findet jede DAW von selbst. Ohne Installer: `drONE-…-Windows-Portable.zip` (Anleitung liegt bei).
    - **macOS:** `drONE-…-macOS.pkg` öffnen (VST3, Audio Unit für Logic Pro und GarageBand, CLAP).
    - **Linux:** `drONE-…-Linux.tar.gz` entpacken und `install.sh` ausführen.
 2. DAW öffnen und nach neuen Plugins suchen lassen (siehe [Installation](#installation)).
-3. **drONE** / **drONE Lite** als Instrument, **drONE FX** / **drONE FX Lite** als Effekt laden. Einsteiger beginnen am besten mit den Lite-Versionen: ein Regler, fertig.
+3. **drONE &lt;Serie&gt;** / **drONE &lt;Serie&gt; Lite** als Instrument, **drONE &lt;Serie&gt; FX** / **… FX Lite** als Effekt laden (z. B. *drONE Ink*, *drONE Mythic FX*). Einsteiger beginnen am besten mit den Lite-Versionen: ein Regler, fertig.
 
 Deinstallieren: Windows *Einstellungen → Apps → drONE*. Eigene Presets in `Dokumente/drONE` bleiben erhalten.
 
@@ -37,7 +41,21 @@ Zwei Plugins aus einem Projekt (JUCE 8, C++17):
 
 Ausführliches Handbuch: [`docs/drONE Handbuch.pdf`](docs/drONE%20Handbuch.pdf)
 
+## Die drei Serien
+
+| Serie | Look | Besonderheit |
+|---|---|---|
+| **drONE Analog** | Vintage-Hardware: schwarzes Panel, Walnuss, Oszilloskop, Patchkabel | 7 Skins (Classic, Night, Ivory, ...). Hieß bis 1.1 einfach *drONE*; alte Projekte öffnen sich darin. |
+| **drONE Ink** | Rorschach-Druck auf Papier, darunter Moos; Regler sind Tuschescheiben | Jedes Preset hat seinen eigenen **Abdruck**, berechnet aus dem Klang (Helligkeit = ausgefranste Ränder, Raum = Spritzer, Grain = Größe der Flecken, Harmony = Echo-Konturen, Release = Tropfen) und dem Preset-Namen. Beim Schrauben ist der Druck noch *nass* (weich), Speichern druckt ihn. Die letzten drei Noten hinterlassen kleine gespiegelte Tropfen. Tintenfarbe je Kategorie, Abdrücke auch in der Library und auf der Library-Taste. **DAY / NIGHT** unten rechts: schwarze Tinte auf weißem Papier oder helle Tinte auf schwarzem Papier. |
+| **drONE Mythic** | Nebelwald hinter Milchglas, Serifenschrift | Das **Siegel** in der Mitte gehört zum Preset: die Flügel öffnen sich mit der Lautstärke, die Spiralen folgen der Helligkeit, die Ranken dem Release; jedes Grain ist ein Glühwürmchen. Glastasten leuchten beim Spielen. |
+
+Die Hintergründe der Ink- und Mythic-Serie werden mit `tools/design/series_assets.py` vorgerendert (`Source/series/assets`, Schriften Inter und Cardo unter SIL OFL 1.1). Alles, was sich bewegt, zeichnet das Plugin selbst (`Source/shared/SeriesArt.cpp`).
+
+![drONE Mythic Series](docs/shots/series_mythic_synth.png)
+
 ## Neu in 1.2
+
+- **Drei Serien**: drONE Analog (bisher drONE), drONE Ink (Tag/Nacht) und drONE Mythic, je als drONE, drONE FX, drONE Lite und drONE FX Lite. Gleicher Klang, gleiche Presets, eigene Plugin-IDs pro Serie (Analog behält die alten, bestehende Projekte laden weiter).
 
 - **Über 1000 Factory-Presets**: drONE hat jetzt 608, drONE FX 406 Presets in denselben Kategorien. Die neuen sind Variationen und Mischungen der handgebauten Presets jeder Kategorie (`tools/gen_presets.py`), jedes einzeln auf Lautstärke eingemessen und auf NaN/Stille geprüft.
 - **Bedienung**: Einklapp-Tasten entfernt, STOP-Taste gegen überlappende Ausklänge (auch in den Lite-Versionen), Preset-Auswahl als Menü nach Kategorien plus eigene Library-Taste, Würfel-Symbol mit Animation, Schloss und Kopier-Taste an jedem Fenster, Logo führt zur Startseite und reagiert auf den Klang, Kabel sitzen genau in den Buchsen, Oszilloskop ohne überlappende Anzeige.
@@ -95,7 +113,7 @@ Die Pitchmap sitzt bewusst am Ende: Echo-Wow, Raum-Modulation und Tape-Flutter l
 
 1. Repository auf GitHub anlegen und diesen Ordner hochladen.
 2. Unter **Actions** startet der Workflow *Build drONE plugins* automatisch (oder per *Run workflow*).
-3. Nach ca. 15 min die Artefakte herunterladen: **drONE-Windows-installer** (Setup.exe), **drONE-macOS-installer** (.pkg), **drONE-Linux-installer** (.tar.gz) sowie die rohen Plug-ins (`*-plugins`).
+3. Jede Serie wird pro System auf einem eigenen Runner gebaut und getestet (9 Jobs), danach entsteht pro System ein Installer mit allen drei Serien. Artefakte: **drONE-Windows-installer** (Setup.exe), **drONE-macOS-installer** (.pkg), **drONE-Linux-installer** (.tar.gz) sowie die rohen Plug-ins je Serie (`drONE-<System>-<Serie>`, als .tar).
 4. Release: einen Tag `vX.Y.Z` pushen. Der Workflow baut alles, lässt die Windows-Dateien über SignPath signieren (Freigabe im SignPath-Portal) und veröffentlicht die Installer als GitHub-Release. Siehe [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Lokal bauen
@@ -103,7 +121,9 @@ Die Pitchmap sitzt bewusst am Ende: Echo-Wow, Raum-Modulation und Tape-Flutter l
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release            # holt JUCE 8.0.4 automatisch
 cmake --build build --config Release --target drONE_VST3 drONE_FX_VST3 drONE_CLAP drONE_FX_CLAP
+cmake --build build --config Release --target drONE_Ink_VST3 drONE_Mythic_FX_VST3   # Ink / Mythic: Ziel-Präfix drONE_Ink, drONE_Mythic
 ```
+Nur eine Serie konfigurieren: `-DDRONE_SERIES_ONLY=Analog` (bzw. `Ink`, `Mythic`).
 CLAP holt [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions) automatisch (abschalten mit `-DDRONE_CLAP=OFF`). Audio Units entstehen auf macOS mit `drONE_AU` usw.
 Windows: Visual Studio 2022 mit „Desktop development with C++“. macOS: Xcode (Universal: `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`).
 
@@ -123,6 +143,7 @@ Windows: Visual Studio 2022 mit „Desktop development with C++“. macOS: Xcode
 - **Logic Pro / GarageBand**: nutzen die Audio Units. drONE unter *AU-Instrumente → drONE Audio*, drONE FX unter *Audio Units → drONE Audio*.
 - **Bitwig / Reaper**: finden die CLAP-Versionen automatisch.
 - macOS bei unsignierten Builds einmalig: `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/drONE*.vst3`
+- **Update von 1.1**: die Installer entfernen die alten Bundles `drONE.vst3`, `drONE FX.vst3`, ... (gleiche Plugin-IDs wie drONE Analog). Von Hand installiert: die alten Ordner selbst löschen.
 
 ## Tests
 
@@ -131,7 +152,8 @@ Windows: Visual Studio 2022 mit „Desktop development with C++“. macOS: Xcode
 - `tools/feature_test.cpp`, `tools/spectral_test.cpp`: DSP-Tests (Tape, Echo, Raumtypen, Ducking, Freeze, Glide, Sample-Osc, Arp, LFO, Pitchmap).
 - `drone_snapshot`: rendert alle Screenshots für das Handbuch; `tools/make_manual.py` baut daraus das PDF.
 - `drone_clap_test`: lädt jede `.clap` wie ein Host, spielt eine Note (Instrument) oder einen Testton (Effekt), prüft Pegel, NaN und State Save/Load. Läuft in jedem CI-Build für alle vier Plugins; auf macOS zusätzlich `auval` für alle Audio Units.
-- `drone_fileops_test` (`-DDRONE_BUILD_HOST_TEST=ON`): Preset-Export/-Import, Packs, Schutz vor falschem Plugin, WAV-Render (Länge, 24 Bit, Normalisierung, Abbrechen) für Instrument und Effekt.
+- `drone_fileops_test` (`-DDRONE_BUILD_HOST_TEST=ON`): Preset-Export/-Import, Packs, Schutz vor falschem Plugin, WAV-Render (Länge, 24 Bit, Normalisierung, Abbrechen) für Instrument und Effekt; Serien-Namen, eingebettete Grafiken und Schriften, Ink-Abdruck (gespiegelt, pro Preset gleich, zwischen Presets verschieden), Editoren aller acht Ink-/Mythic-Plugins.
+- `drone_snapshot` mit `SERIES=1`: Screenshots aller Serien (Instrument, FX, Lite, Library).
 - `drone_host_test` (`-DDRONE_BUILD_HOST_TEST=ON`): lädt die fertigen VST3s wie eine DAW. Prüft alle Programme, Sample-Raten von 44,1 bis 96 kHz, Blockgrößen von 64 bis 4096 (auch krumme), zufällige Automation, State Save/Load und den Editor.
 
 ## Projektstruktur
@@ -139,9 +161,10 @@ Windows: Visual Studio 2022 mit „Desktop development with C++“. macOS: Xcode
 ```
 Source/dsp/       DSP-Kern ohne JUCE (Synth, Granular, STFT-Gate/Formant, FDN-Shimmer, Filter)
 Source/shared/    Parameter-Tabelle, Factory-Presets, Preset-Manager, Prozessor, UI
+Source/series/    vorgerenderte Hintergründe und Schriften der Ink- und Mythic-Serie
 Source/synth/     Einstiegspunkt drONE
 Source/fx/        Einstiegspunkt drONE FX
-tools/            preset_tool, host_test, snapshot
+tools/            preset_tool, host_test, snapshot; tools/design: Hintergründe der Ink-/Mythic-Serie
 .github/workflows Build für Windows, macOS und Linux
 ```
 

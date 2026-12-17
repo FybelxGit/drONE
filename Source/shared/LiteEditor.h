@@ -5,6 +5,7 @@
 #include "ProcessorBase.h"
 #include "DroneLookAndFeel.h"
 #include "DustLogo.h"
+#include "SeriesArt.h"
 
 namespace drone
 {
@@ -29,12 +30,15 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { content.repaint(); }
     void step (int d);
     void showMenu();
-    juce::TextButton prevB { "<" }, nextB { ">" };
+    juce::TextButton prevB { "<" }, nextB { ">" }, skinB;
     IconButton stopB { IconButton::Kind::Stop, "Stop", "Stop all sound now: cuts the long drone tail" };
     float level = 0.0f;            // smoothed output level: the dust logo breathes with the sound
     double logoTime = 0.0, lastTick = 0.0;
     juce::Rectangle<int> nameBox;
     void renderBackground (juce::Graphics&, float scale);
+    void paintSeries (juce::Graphics&);
+    void applySkin();
+    std::unique_ptr<CentreArt> art;   // Ink / Mythic: the print / sigil in place of the dust logo
 
     ProcessorBase& proc;
     std::unique_ptr<DroneLookAndFeel> lnf;

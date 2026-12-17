@@ -3,12 +3,16 @@
      Copy this into SignPath: Project drONE > Artifact configurations > New, slug "plugins". -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
-    <!-- the four VST3 plug-ins: the .vst3 file inside each bundle is a Windows DLL -->
-    <pe-file path="VST3/*.vst3/Contents/x86_64-win/*.vst3" min-matches="4" max-matches="4">
+    <!-- the twelve VST3 plug-ins (Analog, Ink, Mythic x drONE, FX, Lite, FX Lite): the .vst3 file inside each bundle is a Windows DLL -->
+    <pe-file path="VST3/*.vst3/Contents/x86_64-win/*.vst3" min-matches="12" max-matches="12">
       <authenticode-sign />
     </pe-file>
-    <!-- the four standalone apps -->
-    <pe-file path="Standalone/*.exe" min-matches="4" max-matches="4">
+    <!-- the twelve standalone apps -->
+    <pe-file path="Standalone/*.exe" min-matches="12" max-matches="12">
+      <authenticode-sign />
+    </pe-file>
+    <!-- the twelve CLAP plug-ins (Windows DLLs as well) -->
+    <pe-file path="CLAP/*.clap" min-matches="12" max-matches="12">
       <authenticode-sign />
     </pe-file>
   </zip-file>

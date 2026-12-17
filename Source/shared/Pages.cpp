@@ -1,4 +1,5 @@
 #include "Pages.h"
+#include "SeriesArt.h"
 #include "DroneEditor.h"
 #include "Materials.h"
 #include "ParamInfo.h"
@@ -500,9 +501,20 @@ PresetBrowser::PresetBrowser (ProcessorBase& p, const Palette& pl) : proc (p), p
     search.setColour (juce::TextEditor::textColourId, juce::Colour (0xffffc46b));
     search.setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff5a4020));
     search.setFont (DroneLookAndFeel::mono (13.0f));
+    if (pal.series != 0)
+    {
+        const auto fg = seriesFg();
+        search.setTextToShowWhenEmpty ("search name, category or tag", fg.withAlpha (0.45f));
+        search.setColour (juce::TextEditor::backgroundColourId, fg.withAlpha (0.06f));
+        search.setColour (juce::TextEditor::textColourId, fg);
+        search.setColour (juce::TextEditor::outlineColourId, fg.withAlpha (0.35f));
+        search.setFont (DroneLookAndFeel::font (13.0f, false));
+        if (pal.series == 1 && ! pal.night) getProperties().set ("bed", false);   // paper sheet: dark ink on it
+        else getProperties().set ("bed", true);
+    }
     search.onTextChange = [this] { refresh(); };
     addAndMakeVisible (search);
-    list.setRowHeight (20);
+    list.setRowHeight (pal.series == 1 ? 24 : 20);
     list.setColour (juce::ListBox::backgroundColourId, juce::Colour (0x00000000));
     addAndMakeVisible (list);
     for (auto* b : { &randomBtn, &importBtn, &closeBtn }) { b->getProperties().set ("style", "small"); addAndMakeVisible (*b); }
@@ -611,8 +623,53 @@ void PresetBrowser::resized()
     list.setBounds (r);
 }
 
+juce::Colour PresetBrowser::seriesFg() const
+{
+    return pal.series == 1 && ! pal.night ? pal.paperInk : pal.bedInk;
+}
+
+void PresetBrowser::paintSeries (juce::Graphics& g)
+{
+    // Ink: a sheet of paper laid over the panel; Mythic: a pane of frosted glass
+    const auto b = getLocalBounds().toFloat().reduced (6.0f);
+    const auto fg = seriesFg();
+    g.setColour (juce::Colours::black.withAlpha (0.25f)); g.fillRoundedRectangle (b.translated (2, 4), 8.0f);
+    g.setColour (pal.series == 1 ? (pal.night ? juce::Colour (0xfa191b1a) : juce::Colour (0xfaf3f2ee)) : juce::Colour (0xee1d2622));
+    g.fillRoundedRectangle (b, 8.0f);
+    g.setColour (fg.withAlpha (0.3f)); g.drawRoundedRectangle (b, 8.0f, 1.0f);
+    g.setFont (DroneLookAndFeel::font (10.0f, true));
+    g.setColour (fg.withAlpha (0.6f));
+    g.drawText ("CATEGORY", filterRects.empty() ? juce::Rectangle<int>() : filterRects[0].translated (0, -22), juce::Justification::centredLeft);
+    for (int i = 0; i < (int) filterRects.size(); ++i)
+    {
+        const bool sel = filters[i] == filter;
+        const auto fr = filterRects[(size_t) i].toFloat();
+        if (sel) { g.setColour (fg.withAlpha (0.10f)); g.fillRoundedRectangle (fr, 3.0f); }
+        if (pal.series == 1 && i > 1)
+        {   // a dot in the category's ink
+            g.setColour (categoryInk (filters[i], pal.night)); g.fillEllipse (fr.getX() + 4.0f, fr.getCentreY() - 3.5f, 7.0f, 7.0f);
+        }
+        g.setColour (sel ? fg : fg.withAlpha (0.72f)); g.setFont (DroneLookAndFeel::font (11.0f, sel));
+        g.drawText (filters[i], fr.withTrimmedLeft (18.0f), juce::Justification::centredLeft);
+    }
+    g.setFont (DroneLookAndFeel::font (9.5f, true));
+    for (int i = 0; i < (int) tagRects.size(); ++i)
+    {
+        const bool sel = tagFilters[i] == tagFilter;
+        const auto tr = tagRects[(size_t) i].toFloat();
+        g.setColour (fg.withAlpha (sel ? 0.9f : 0.0f)); g.fillRoundedRectangle (tr, 3.0f);
+        g.setColour (fg.withAlpha (sel ? 1.0f : 0.45f)); g.drawRoundedRectangle (tr, 3.0f, 1.0f);
+        g.setColour (sel ? (fg.getPerceivedBrightness() > 0.5f ? juce::Colour (0xff141614) : juce::Colour (0xfff4f3ef)) : fg);
+        g.drawText (tagFilters[i].toUpperCase(), tr, juce::Justification::centred);
+    }
+    g.setColour (fg.withAlpha (0.5f)); g.setFont (DroneLookAndFeel::font (9.5f, false));
+    g.drawText (juce::String ((int) rows.size()) + " presets   click = load, double-click = load + close, star = favourite, drop .drone / .zip files to import",
+                juce::Rectangle<int> (list.getX(), (int) b.getBottom() - 20, list.getWidth(), 14), juce::Justification::centredLeft);
+}
+
 void PresetBrowser::paint (juce::Graphics& g)
 {
+    if (pal.series != 0) { paintSeries (g); return; }
     // the library is shown on a large amber display set into the panel
     const auto b = getLocalBounds().toFloat();
     g.fillAll (juce::Colour (0xf0101010));
@@ -650,6 +707,35 @@ void PresetBrowser::paintListBoxItem (int row, juce::Graphics& g, int w, int h, 
     if (! juce::isPositiveAndBelow (row, (int) rows.size())) return;
     const int e = rows[(size_t) row];
     const auto& en = proc.presets.getEntries()[e];
+    if (pal.series != 0)
+    {
+        const auto fg = seriesFg();
+        if (selected) { g.setColour (fg.withAlpha (0.10f)); g.fillRoundedRectangle (0.0f, 0.0f, (float) w, (float) h, 3.0f); }
+        const bool fav = favs.contains (favKey (e));
+        g.setColour (fav ? pal.led : fg.withAlpha (0.3f)); g.setFont (DroneLookAndFeel::font (13.0f, true));
+        g.drawText (fav ? "*" : ".", 4, 0, 18, h, juce::Justification::centred);
+        int x = 28;
+        if (pal.series == 1)
+        {   // the preset's own print, small
+            auto& th = thumbs[en.name + "|" + en.category];
+            if (th.isNull())
+            {
+                PrintDNA d;
+                if (en.factoryIndex >= 0 && en.factoryIndex < (int) proc.presets.factory().size())
+                    d = presetDNA (proc.apvts, proc.synth, proc.presets.factory()[(size_t) en.factoryIndex].values);
+                th = renderInkPrint (d, printSeed (en.name), 60, 36, categoryInk (en.category, pal.night));
+            }
+            g.drawImage (th, juce::Rectangle<float> ((float) x, 1.0f, 30.0f, (float) h - 2.0f), juce::RectanglePlacement::centred);
+            x += 38;
+        }
+        g.setColour (fg); g.setFont (DroneLookAndFeel::font (12.5f, selected));
+        g.drawText (en.name, x, 0, 260 - (x - 28), h, juce::Justification::centredLeft);
+        g.setColour (pal.series == 1 ? categoryInk (en.category, pal.night) : fg.withAlpha (0.6f)); g.setFont (DroneLookAndFeel::font (10.5f, false));
+        g.drawText (en.category, 290, 0, 110, h, juce::Justification::centredLeft);
+        g.setColour (fg.withAlpha (0.55f));
+        g.drawText (tagsFor (e).joinIntoString ("  ").toLowerCase(), 400, 0, w - 404, h, juce::Justification::centredLeft);
+        return;
+    }
     const juce::Colour amber (0xffffb347);
     if (selected) { g.setColour (amber.withAlpha (0.18f)); g.fillRect (0, 0, w, h); }
     const bool fav = favs.contains (favKey (e));
@@ -700,8 +786,16 @@ InfoBar::InfoBar (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
     skin.setButtonText (juce::String ("SKIN: ") + juce::String (skins()[(size_t) pal.skin].name).toUpperCase());
     skin.getProperties().set ("style", "small");
     skin.setTooltip ("Choose the colour scheme of the panel");
+    if (pal.series != 0) getProperties().set ("bed", true);   // the info line lies on the moss / the glass
+    if (pal.series == 1)
+    {   // Ink: one key flips between day (white paper) and night (black paper)
+        skin.setButtonText (pal.night ? "DAY" : "NIGHT");
+        skin.setTooltip (pal.night ? "Day: black ink on white paper" : "Night: light ink on black paper");
+    }
+    skin.setVisible (pal.series != 2);
     skin.onClick = [this]
     {
+        if (this->pal.series == 1) { if (onSkinChosen) onSkinChosen (this->pal.night ? 0 : 1); return; }
         juce::PopupMenu m;
         m.addSectionHeader ("Skin");
         for (int i = 0; i < (int) skins().size(); ++i) m.addItem (i + 1, skins()[(size_t) i].name, true, i == this->pal.skin);
@@ -710,7 +804,8 @@ InfoBar::InfoBar (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
             if (r > 0 && onSkinChosen) onSkinChosen (r - 1);
         });
     };
-    addAndMakeVisible (skin);
+    addChildComponent (skin);
+    skin.setVisible (pal.series != 2);
     info = "Hover a control to see what it does. Drag audio onto the plugin to load a sample.";
     startTimerHz (4);
 }
@@ -727,17 +822,22 @@ void InfoBar::resized()
 
 void InfoBar::paint (juce::Graphics& g)
 {
-    g.setColour (pal.bar); g.fillAll();
-    g.setColour (juce::Colour (0xff000000)); g.drawHorizontalLine (0, 0, (float) getWidth());
-    g.setFont (DroneLookAndFeel::font (9.5f, true)); g.setColour (pal.barInk);
+    const juce::Colour ink = pal.series != 0 ? pal.bedInk : pal.barInk, inkDim = pal.series != 0 ? pal.bedInk.withAlpha (0.65f) : pal.barInkDim;
+    if (pal.series == 0)
+    {
+        g.setColour (pal.bar); g.fillAll();
+        g.setColour (juce::Colour (0xff000000)); g.drawHorizontalLine (0, 0, (float) getWidth());
+    }
+    else if (pal.series == 1) { g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillAll(); }
+    g.setFont (DroneLookAndFeel::font (9.5f, true)); g.setColour (ink);
     const int tw = (int) juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), infoTitle.toUpperCase()) + 10;
     g.drawText (infoTitle.toUpperCase(), 10, 0, tw, getHeight(), juce::Justification::centredLeft);
-    g.setFont (DroneLookAndFeel::font (10.0f, false)); g.setColour (pal.barInkDim);
+    g.setFont (DroneLookAndFeel::font (10.0f, false)); g.setColour (inkDim);
     g.drawText (info, 10 + tw, 0, cpuArea.getX() - 20 - tw, getHeight(), juce::Justification::centredLeft);
     auto c = cpuArea;
     if (proc.synth)
     {
-        g.setFont (DroneLookAndFeel::font (8.5f, true)); g.setColour (pal.barInkDim);
+        g.setFont (DroneLookAndFeel::font (8.5f, true)); g.setColour (inkDim);
         g.drawText ("VOICES", c.removeFromLeft (44), juce::Justification::centredRight);
         c.removeFromLeft (6);
         const int v = proc.getActiveVoices();
@@ -745,12 +845,12 @@ void InfoBar::paint (juce::Graphics& g)
         c.removeFromLeft (86);
     }
     {   // output limiter lamp (fixed -1 dBFS ceiling); lit while it is reducing the level
-        g.setFont (DroneLookAndFeel::font (8.5f, true)); g.setColour (pal.barInkDim);
+        g.setFont (DroneLookAndFeel::font (8.5f, true)); g.setColour (inkDim);
         auto lc = c.removeFromLeft (56);
         g.drawText ("LIMIT", lc.removeFromLeft (34), juce::Justification::centredRight);
         DroneLookAndFeel::drawLed (g, { (float) lc.getX() + 9.0f, (float) lc.getCentreY() }, 4.5f, limiting, pal);
     }
-    g.setFont (DroneLookAndFeel::font (8.5f, true)); g.setColour (pal.barInkDim);
+    g.setFont (DroneLookAndFeel::font (8.5f, true)); g.setColour (inkDim);
     g.drawText ("CPU " + juce::String (juce::roundToInt (proc.getCpuLoad())) + "%", c, juce::Justification::centredRight);
 }
 } // namespace drone

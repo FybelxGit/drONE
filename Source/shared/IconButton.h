@@ -41,7 +41,13 @@ public:
         auto& lf = getLookAndFeel();
         lf.drawButtonBackground (g, *this, findColour (juce::TextButton::buttonColourId), over, down);
         const auto* dl = dynamic_cast<DroneLookAndFeel*> (&lf);
-        const juce::Colour key = dl ? dl->pal.keyInk : juce::Colour (0xff38362f);
+        juce::Colour key = dl ? dl->pal.keyInk : juce::Colour (0xff38362f);
+        if (dl != nullptr && dl->series())
+        {   // Ink / Mythic: printed on the ground the key sits on (inverted when the key is lit)
+            key = dl->inkFor (*this);
+            if (getToggleState() && getClickingTogglesState() && dl->pal.series == 1)
+                key = key.getPerceivedBrightness() > 0.5f ? juce::Colour (0xff141614) : juce::Colour (0xfff4f3ef);
+        }
         const juce::Colour col = hasInk ? ink : key;
         // the cap face (as drawn by the "small" style: 3 px front wall at the bottom, face shifts when pressed)
         auto face = getLocalBounds().toFloat().withTrimmedBottom (3.0f).translated (0, down ? 1.5f : 0.0f);
@@ -130,7 +136,9 @@ private:
     void drawDie (juce::Graphics& g, juce::Point<float> c, float size, juce::Colour col) const
     {
         const auto* dl = dynamic_cast<const DroneLookAndFeel*> (&getLookAndFeel());
-        const juce::Colour body = dl ? dl->pal.keyCap.brighter (0.25f) : juce::Colours::white;
+        juce::Colour body = dl ? dl->pal.keyCap.brighter (0.25f) : juce::Colours::white;
+        if (dl != nullptr && dl->series())
+            body = dl->onDark (*this) ? juce::Colour (dl->pal.series == 2 ? 0xff26302b : 0xff1b1d1b) : juce::Colour (0xfff4f3ef);
         float angle = 0.0f, zoom = 1.0f, lift = 0.0f;
         int f = face;
         if (rolling)

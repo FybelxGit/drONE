@@ -17,10 +17,45 @@ DroneLookAndFeel::DroneLookAndFeel (Palette p) : pal (p)
     setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff4a463f));
     setColour (juce::TextEditor::focusedOutlineColourId, pal.barInk);
     setColour (juce::TextButton::textColourOffId, pal.silk);
+    if (pal.series != 0)
+    {
+        const bool lightMenu = pal.series == 1 && ! pal.night;
+        const juce::Colour bg = lightMenu ? juce::Colour (0xfff2f1ec) : (pal.series == 2 ? juce::Colour (0xf41b2420) : juce::Colour (0xff1a1c1b));
+        const juce::Colour fg = lightMenu ? juce::Colour (0xff141614) : pal.bedInk;
+        setColour (juce::PopupMenu::backgroundColourId, bg);
+        setColour (juce::PopupMenu::textColourId, fg);
+        setColour (juce::PopupMenu::highlightedBackgroundColourId, pal.series == 2 ? juce::Colour (0xff3d4b43) : fg);
+        setColour (juce::PopupMenu::highlightedTextColourId, pal.series == 2 ? juce::Colours::white : bg);
+        setColour (juce::PopupMenu::headerTextColourId, fg.withAlpha (0.6f));
+        setColour (juce::ComboBox::textColourId, pal.bedInk);
+        setColour (juce::AlertWindow::backgroundColourId, bg);
+        setColour (juce::AlertWindow::textColourId, fg);
+        setColour (juce::TextEditor::backgroundColourId, lightMenu ? juce::Colours::white : juce::Colour (0xff101211));
+        setColour (juce::TextEditor::textColourId, fg);
+        setColour (juce::TextEditor::outlineColourId, fg.withAlpha (0.35f));
+        setColour (juce::TextEditor::focusedOutlineColourId, fg);
+        setColour (juce::TextButton::textColourOffId, fg);
+        setColour (juce::ScrollBar::thumbColourId, fg.withAlpha (0.35f));
+        setColour (juce::TooltipWindow::backgroundColourId, bg);
+        setColour (juce::TooltipWindow::textColourId, fg);
+        setColour (juce::TooltipWindow::outlineColourId, fg.withAlpha (0.3f));
+    }
+}
+
+bool DroneLookAndFeel::onDark (const juce::Component& c) const
+{
+    if (pal.series == 2) return true;
+    if (pal.series == 1 && pal.night) return true;
+    for (auto* p = &c; p != nullptr; p = p->getParentComponent())
+        if (p->getProperties().contains ("bed")) return (bool) p->getProperties()["bed"];
+    return false;
 }
 
 juce::Font DroneLookAndFeel::font (float h, bool bold)
 {
+    if (currentSeries() != Series::Analog)
+        if (auto tf = seriesTypeface (mythicSeries(), bold))
+            return juce::Font (juce::FontOptions (tf).withHeight (mythicSeries() ? h * 1.2f : h)).withExtraKerningFactor (mythicSeries() ? 0.03f : 0.05f);
     return juce::Font (juce::FontOptions (h, bold ? juce::Font::bold : juce::Font::plain)).withExtraKerningFactor (0.06f);
 }
 
@@ -60,6 +95,25 @@ void DroneLookAndFeel::drawScale (juce::Graphics& g, juce::Point<float> c, float
 
 void DroneLookAndFeel::drawLed (juce::Graphics& g, juce::Point<float> c, float d, bool on, const Palette& pal)
 {
+    if (pal.series == 1)
+    {   // a seal-red dot when on, a faint ring when off
+        const auto led = juce::Rectangle<float> (d, d).withCentre (c);
+        if (on) { g.setColour (pal.led); g.fillEllipse (led); }
+        else { g.setColour (pal.paperInk.withAlpha (0.35f)); g.drawEllipse (led.reduced (0.5f), 0.9f); }
+        return;
+    }
+    if (pal.series == 2)
+    {   // a firefly: soft glow when on
+        const auto led = juce::Rectangle<float> (d, d).withCentre (c);
+        if (on)
+        {
+            g.setGradientFill (juce::ColourGradient (pal.modRing.withAlpha (0.45f), c, pal.modRing.withAlpha (0.0f), c.translated (d * 1.6f, 0), true));
+            g.fillEllipse (juce::Rectangle<float> (d * 3.2f, d * 3.2f).withCentre (c));
+            g.setColour (pal.led); g.fillEllipse (led.reduced (d * 0.12f));
+        }
+        else { g.setColour (juce::Colours::white.withAlpha (0.28f)); g.drawEllipse (led.reduced (0.5f), 0.9f); }
+        return;
+    }
     // bezel
     g.setColour (juce::Colour (0xff050505)); g.fillEllipse (juce::Rectangle<float> (d + 3, d + 3).withCentre (c));
     const auto led = juce::Rectangle<float> (d, d).withCentre (c);
@@ -111,9 +165,191 @@ void DroneLookAndFeel::draw7Seg (juce::Graphics& g, juce::Rectangle<float> area,
     g.fillRect (area);
 }
 
-void DroneLookAndFeel::drawKnob (juce::Graphics& g, juce::Rectangle<float> area, float pos, float start, float end,
-                                 const juce::String& kind, const Palette& pal, bool hover, int seed)
+//==============================================================================
+// Ink series: knobs are ink discs (light discs on the dark moss bed), Mythic series: frosted glass knobs
+static juce::Path inkDisc (juce::Point<float> c, float r, int seed)
 {
+    juce::Random rnd ((juce::int64) seed * 7919 + 13);
+    juce::Path p;
+    const int n = 48;
+    const float ph = (float) (seed % 97);
+    for (int i = 0; i < n; ++i)
+    {
+        const float a = juce::MathConstants<float>::twoPi * (float) i / (float) n;
+        const float rr = r * (1.0f + 0.035f * std::sin (a * 3.0f + ph) + (rnd.nextFloat() - 0.5f) * 0.04f);
+        const juce::Point<float> pt (c.x + std::sin (a) * rr, c.y - std::cos (a) * rr);
+        i == 0 ? p.startNewSubPath (pt) : p.lineTo (pt);
+    }
+    p.closeSubPath();
+    return p.createPathWithRoundedCorners (r * 0.08f);
+}
+
+static void drawInkKnob (juce::Graphics& g, juce::Rectangle<float> area, float pos, float start, float end,
+                         const juce::String& kind, const Palette& pal, bool hover, int seed, bool dark)
+{
+    const float size = juce::jmin (area.getWidth(), area.getHeight());
+    const auto c = area.getCentre();
+    const float r = size * 0.5f * (kind == "scope" ? 0.86f : 0.80f) * (hover ? 1.03f : 1.0f);
+    const juce::Colour disc = dark ? pal.bedInk : pal.paperInk;
+    const juce::Colour ground = disc.getPerceivedBrightness() > 0.5f ? juce::Colour (0xff141614) : juce::Colour (0xfff4f3ef);
+    if (kind == "scope")
+    {   // the big knob: a brushed ring around the disc
+        juce::Path ring; ring.addEllipse (juce::Rectangle<float> (r * 2.0f + 12.0f, r * 2.0f + 12.0f).withCentre (c));
+        g.setColour (disc.withAlpha (0.55f)); g.strokePath (ring, juce::PathStrokeType (1.6f));
+    }
+    const auto body = inkDisc (c, r, seed);
+    g.setColour (disc); g.fillPath (body);
+    // wet sheen: a soft highlight inside the upper left rim
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (dark ? 0.0f : 0.10f), c.x - r * 0.55f, c.y - r * 0.6f,
+                                             juce::Colours::white.withAlpha (0.0f), c.x, c.y, true));
+    g.fillPath (body);
+    const float a = start + pos * (end - start);
+    juce::Path ptr;
+    ptr.startNewSubPath (c.x + std::sin (a) * r * 0.22f, c.y - std::cos (a) * r * 0.22f);
+    ptr.lineTo (c.x + std::sin (a) * r * 0.86f, c.y - std::cos (a) * r * 0.86f);
+    g.setColour (ground); g.strokePath (ptr, juce::PathStrokeType (juce::jmax (1.6f, r * 0.075f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+static void drawGlassKnob (juce::Graphics& g, juce::Rectangle<float> area, float pos, float start, float end,
+                           const juce::String& kind, const Palette& pal, bool hover)
+{
+    const float size = juce::jmin (area.getWidth(), area.getHeight());
+    const auto c = area.getCentre();
+    const float r = size * 0.5f * 0.86f;
+    const auto circle = juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c);
+    // the frosted disc itself is baked into the background; here only the light on the glass
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (hover ? 0.16f : 0.10f), c.x - r * 0.5f, c.y - r * 0.6f,
+                                             juce::Colours::white.withAlpha (0.02f), c.x + r * 0.6f, c.y + r * 0.7f, false));
+    g.fillEllipse (circle);
+    g.setColour (juce::Colours::white.withAlpha (0.30f)); g.drawEllipse (circle.reduced (0.5f), 0.9f);
+    if (kind == "scope")
+    {
+        g.setGradientFill (juce::ColourGradient (pal.modRing.withAlpha (0.10f), c, pal.modRing.withAlpha (0.0f), c.translated (r * 1.4f, 0), true));
+        g.fillEllipse (circle.expanded (r * 0.4f));
+    }
+    const float a = start + pos * (end - start);
+    const juce::Point<float> tip (c.x + std::sin (a) * (r - 5.0f), c.y - std::cos (a) * (r - 5.0f));
+    const float w = juce::jmax (2.0f, r * 0.09f);
+    const juce::Point<float> n (std::cos (a) * w, std::sin (a) * w);
+    juce::Path needle;
+    needle.startNewSubPath (c + n); needle.lineTo (tip); needle.lineTo (c - n);
+    needle.addCentredArc (c.x, c.y, w, w, 0.0f, a + juce::MathConstants<float>::pi * 0.5f, a + juce::MathConstants<float>::pi * 1.5f);
+    needle.closeSubPath();
+    g.setColour (pal.paperInk.withAlpha (0.25f)); g.strokePath (needle, juce::PathStrokeType (3.0f));
+    g.setColour (pal.paperInk); g.fillPath (needle);
+}
+
+void DroneLookAndFeel::drawSeriesScale (juce::Graphics& g, juce::Point<float> c, float r, float pos, float start, float end,
+                                        juce::Colour ink, const Palette& pal)
+{
+    if (pal.series == 1)
+    {   // a row of ink ticks, filled up to the value
+        const int n = r > 22.0f ? 21 : 15;
+        for (int i = 0; i < n; ++i)
+        {
+            const float t = (float) i / (float) (n - 1), a = start + (end - start) * t;
+            const bool lit = t <= pos + 0.001f;
+            const float r0 = r + 2.5f, r1 = r + (lit ? 7.0f : 5.0f);
+            g.setColour (lit ? ink : ink.withAlpha (0.38f));
+            g.drawLine (c.x + std::sin (a) * r0, c.y - std::cos (a) * r0, c.x + std::sin (a) * r1, c.y - std::cos (a) * r1, 1.0f);
+        }
+        return;
+    }
+    // Mythic: a thin arc of light
+    const float rr = r + 4.0f;
+    juce::Path track; track.addCentredArc (c.x, c.y, rr, rr, 0.0f, start, end, true);
+    g.setColour (juce::Colours::white.withAlpha (0.20f)); g.strokePath (track, juce::PathStrokeType (2.0f));
+    if (pos > 0.002f)
+    {
+        juce::Path val; val.addCentredArc (c.x, c.y, rr, rr, 0.0f, start, start + (end - start) * pos, true);
+        g.setColour (ink.withAlpha (0.18f)); g.strokePath (val, juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (ink); g.strokePath (val, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+}
+
+void DroneLookAndFeel::drawSeriesButton (juce::Graphics& g, juce::Button& b, const juce::String& style, bool over, bool down)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    const auto ink = inkFor (b);
+    const bool ink1 = pal.series == 1;
+    if (style == "flat")
+    {
+        if (over) { g.setColour (ink.withAlpha (0.10f)); g.fillRoundedRectangle (r, 3.0f); }
+        return;
+    }
+    const bool toggle = b.getClickingTogglesState();
+    const bool legendAbove = style != "tab" && style != "small" && (toggle || style == "prophet" || style == "scope");
+    if (legendAbove)
+    {   // a round key below its legend: a seal (Ink) or a dew drop (Mythic), lit when on
+        r.removeFromTop (13.0f);
+        const float d = juce::jmin (r.getWidth(), r.getHeight()) * 0.72f;
+        const auto key = juce::Rectangle<float> (d, d).withCentre (r.getCentre()).translated (0, down ? 1.0f : 0.0f);
+        const bool on = b.getToggleState();
+        if (ink1)
+        {
+            g.setColour (on ? pal.led : ink.withAlpha (over ? 0.16f : 0.08f)); g.fillEllipse (key);
+            g.setColour (on ? pal.led.darker (0.3f) : ink.withAlpha (0.6f)); g.drawEllipse (key.reduced (0.6f), 1.2f);
+        }
+        else
+        {
+            g.setColour (juce::Colours::white.withAlpha (over ? 0.16f : 0.09f)); g.fillEllipse (key);
+            g.setColour (juce::Colours::white.withAlpha (0.35f)); g.drawEllipse (key.reduced (0.5f), 0.9f);
+            if (on)
+            {
+                const auto cc = key.getCentre();
+                g.setGradientFill (juce::ColourGradient (pal.modRing.withAlpha (0.55f), cc, pal.modRing.withAlpha (0.0f), cc.translated (d, 0), true));
+                g.fillEllipse (key.expanded (d * 0.5f));
+                g.setColour (pal.led); g.fillEllipse (key.reduced (d * 0.3f));
+            }
+        }
+        return;
+    }
+    const bool on = b.getToggleState() && (toggle || style == "tab");
+    const float rad = ink1 ? 3.0f : r.getHeight() * 0.5f;
+    if (ink1)
+    {
+        if (on) { g.setColour (ink); g.fillRoundedRectangle (r, rad); return; }
+        g.setColour (ink.withAlpha (over ? 0.12f : 0.0f)); g.fillRoundedRectangle (r, rad);
+        g.setColour (ink.withAlpha (over ? 0.7f : 0.38f)); g.drawRoundedRectangle (r, rad, 1.0f);
+    }
+    else
+    {
+        g.setColour (juce::Colours::white.withAlpha (on ? 0.24f : (over ? 0.14f : 0.07f))); g.fillRoundedRectangle (r, rad);
+        g.setColour (juce::Colours::white.withAlpha (on ? 0.6f : 0.26f)); g.drawRoundedRectangle (r, rad, 0.9f);
+    }
+}
+
+void DroneLookAndFeel::drawSeriesButtonText (juce::Graphics& g, juce::TextButton& b, const juce::String& style, bool down)
+{
+    auto r = b.getLocalBounds().toFloat();
+    const auto ink = inkFor (b);
+    if (style == "flat")
+    {
+        g.setColour (ink); g.setFont (font (15.0f, true));
+        g.drawText (b.getButtonText(), r, juce::Justification::centred);
+        return;
+    }
+    const bool toggle = b.getClickingTogglesState();
+    const bool legendAbove = style != "tab" && style != "small" && (toggle || style == "prophet" || style == "scope");
+    if (legendAbove)
+    {
+        g.setColour (ink); g.setFont (font (9.0f, true));
+        g.drawFittedText (b.getButtonText(), r.removeFromTop (13.0f).toNearestInt(), juce::Justification::centred, 1);
+        return;
+    }
+    const bool on = b.getToggleState() && (toggle || style == "tab");
+    juce::Colour col = ink;
+    if (on && pal.series == 1) col = ink.getPerceivedBrightness() > 0.5f ? juce::Colour (0xff141614) : juce::Colour (0xfff4f3ef);
+    if (! b.isEnabled()) col = col.withAlpha (0.35f);
+    g.setColour (col); g.setFont (font (pal.series == 2 ? 9.0f : 8.5f, true));
+    g.drawFittedText (b.getButtonText(), r.translated (0, down ? 1.0f : 0.0f).toNearestInt(), juce::Justification::centred, 1);
+}
+
+void DroneLookAndFeel::drawKnob (juce::Graphics& g, juce::Rectangle<float> area, float pos, float start, float end,
+                                 const juce::String& kind, const Palette& pal, bool hover, int seed, bool dark)
+{
+    if (pal.series == 1) { drawInkKnob (g, area, pos, start, end, kind, pal, hover, seed, dark); return; }
+    if (pal.series == 2) { drawGlassKnob (g, area, pos, start, end, kind, pal, hover); return; }
     // Seen straight from above, like the knobs of a Prophet-5: a round, finely knurled skirt, a flat cap with a
     // soft bevel and a printed pointer from the centre to the edge. "black" = moulded black knob with white line,
     // "scope" = spun aluminium knob (VOLUME / KEYBOARD style) with a black line.
@@ -211,13 +447,14 @@ void DroneLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w,
     // the knob body sits in the square top part; the space below is for its side wall and shadow
     drawKnob (g, juce::Rectangle<int> (x, y, w, w).toFloat().reduced (3.0f), pos, start, end,
               s.getProperties().getWithDefault ("kind", "black").toString(), pal, s.isMouseOverOrDragging(),
-              (int) s.getProperties().getWithDefault ("seed", 0));
+              (int) s.getProperties().getWithDefault ("seed", 0), onDark (s));
 }
 
 void DroneLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down)
 {
     const auto style = b.getProperties()["style"].toString();
     auto r = b.getLocalBounds().toFloat();
+    if (pal.series != 0) { drawSeriesButton (g, b, style, over, down); return; }
     if (style == "flat")
     {
         if (over) { g.setColour (juce::Colour (0x18ffffff)); g.fillRect (r); }
@@ -274,6 +511,7 @@ void DroneLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, b
 {
     const auto style = b.getProperties()["style"].toString();
     auto r = b.getLocalBounds().toFloat();
+    if (pal.series != 0) { drawSeriesButtonText (g, b, style, down); return; }
     if (style == "flat")
     {
         g.setColour (pal.barInk); g.setFont (font (15.0f, true));
@@ -301,9 +539,22 @@ void DroneLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, b
     g.drawFittedText (b.getButtonText(), legend.toNearestInt(), juce::Justification::centred, 1);
 }
 
-void DroneLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox&)
+void DroneLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& cb)
 {
     const auto r = juce::Rectangle<float> (0, 0, (float) w, (float) h);
+    if (pal.series != 0)
+    {
+        const auto ink = inkFor (cb);
+        if (pal.series == 1) { g.setColour (juce::Colours::black.withAlpha (0.22f)); g.fillRoundedRectangle (r, 3.0f); }
+        else { g.setColour (juce::Colours::white.withAlpha (0.08f)); g.fillRoundedRectangle (r, 4.0f); }
+        g.setColour (ink.withAlpha (pal.series == 1 ? 0.45f : 0.32f)); g.drawRoundedRectangle (r.reduced (0.5f), pal.series == 1 ? 3.0f : 4.0f, 1.0f);
+        juce::Path arrow;
+        const float ax = (float) w - 12.0f, ay = (float) h * 0.5f;
+        arrow.addTriangle (ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3);
+        g.setColour (ink.withAlpha (0.7f)); g.fillPath (arrow);
+        cb.setColour (juce::ComboBox::textColourId, ink);
+        return;
+    }
     g.setColour (juce::Colour (0xff050505)); g.fillRect (r);
     g.setColour (juce::Colour (0xff0d0f0e)); g.fillRect (r.reduced (2.0f));
     g.setColour (juce::Colours::white.withAlpha (0.12f)); g.drawHorizontalLine (h - 1, 0, (float) w);
@@ -322,6 +573,6 @@ void DroneLookAndFeel::positionComboBoxText (juce::ComboBox& cb, juce::Label& l)
 void DroneLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int w, int h)
 {
     g.fillAll (findColour (juce::PopupMenu::backgroundColourId));
-    g.setColour (juce::Colour (0xff4a463f)); g.drawRect (0, 0, w, h);
+    g.setColour (pal.series != 0 ? findColour (juce::PopupMenu::textColourId).withAlpha (0.3f) : juce::Colour (0xff4a463f)); g.drawRect (0, 0, w, h);
 }
 } // namespace drone

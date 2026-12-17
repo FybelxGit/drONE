@@ -2,23 +2,36 @@ drONE - ohne Installer / without installer
 ==========================================
 
 DEUTSCH
-1. VST3: die vier Ordner aus "VST3" ("drONE.vst3", "drONE FX.vst3", "drONE Lite.vst3", "drONE FX Lite.vst3")
-   in diesen Ordner kopieren:   C:\Program Files\Common Files\VST3
-2. CLAP (Bitwig, Reaper, FL Studio 2024 und neuer): die vier .clap-Dateien aus "CLAP"
+drONE gibt es in drei Looks (Klang und Presets sind überall gleich):
+   drONE Analog (Hardware-Panel), drONE Ink (Tintendruck auf Papier, Tag und Nacht), drONE Mythic (Nebelwald)
+Jeder Look hat vier Plugins: drONE <Look>, drONE <Look> FX, drONE <Look> Lite, drONE <Look> FX Lite.
+1. VST3: die Ordner aus "VST3" (z. B. "drONE Ink.vst3") in diesen Ordner kopieren:
+   C:\Program Files\Common Files\VST3
+   Du kannst auch nur die Looks kopieren, die du willst.
+2. CLAP (Bitwig, Reaper, FL Studio 2024 und neuer): die .clap-Dateien aus "CLAP"
    in diesen Ordner kopieren:   C:\Program Files\Common Files\CLAP
    (Windows fragt nach Administratorrechten: "Fortsetzen" klicken. Ordner anlegen, falls er fehlt.)
-3. DAW starten und nach neuen Plugins suchen lassen.
+3. Update von Version 1.1 oder älter: die alten Ordner "drONE.vst3", "drONE FX.vst3", "drONE Lite.vst3",
+   "drONE FX Lite.vst3" (und die alten .clap-Dateien mit diesen Namen) löschen. drONE Analog ersetzt sie,
+   alte Projekte öffnen sich darin.
+4. DAW starten und nach neuen Plugins suchen lassen.
    FL Studio: Options > Manage plugins > Find plugins
    Ableton:   Einstellungen > Plug-Ins > Neu scannen
-4. drONE und drONE Lite sind Instrumente, drONE FX und drONE FX Lite sind Effekte.
+5. "drONE ..." und "... Lite" sind Instrumente, "... FX" und "... FX Lite" sind Effekte.
 Deinstallieren: die kopierten Ordner und Dateien wieder löschen.
 
 ENGLISH
-1. VST3: copy the four folders from "VST3" to:   C:\Program Files\Common Files\VST3
-2. CLAP (Bitwig, Reaper, FL Studio 2024 and newer): copy the four .clap files from "CLAP" to:
+drONE comes in three looks (sound and presets are the same in all of them):
+   drONE Analog (hardware panel), drONE Ink (ink print on paper, day and night), drONE Mythic (misty forest)
+Each look has four plug-ins: drONE <Look>, drONE <Look> FX, drONE <Look> Lite, drONE <Look> FX Lite.
+1. VST3: copy the folders from "VST3" (e.g. "drONE Ink.vst3") to:   C:\Program Files\Common Files\VST3
+   You can copy only the looks you want.
+2. CLAP (Bitwig, Reaper, FL Studio 2024 and newer): copy the .clap files from "CLAP" to:
    C:\Program Files\Common Files\CLAP   (create the folder if it does not exist)
-3. Start your DAW and rescan plug-ins.
-4. drONE and drONE Lite are instruments, drONE FX and drONE FX Lite are effects.
+3. Updating from version 1.1 or older: delete the old folders "drONE.vst3", "drONE FX.vst3", "drONE Lite.vst3",
+   "drONE FX Lite.vst3" (and the old .clap files of those names). drONE Analog replaces them and opens old projects.
+4. Start your DAW and rescan plug-ins.
+5. "drONE ..." and "... Lite" are instruments, "... FX" and "... FX Lite" are effects.
 Uninstall: delete the copied folders and files.
 
 drONE is free and open source (AGPL-3.0): https://github.com/FybelxGit/drONE

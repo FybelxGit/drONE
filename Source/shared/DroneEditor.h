@@ -5,6 +5,7 @@
 #include "Displays.h"
 #include "Pages.h"
 #include "IconButton.h"
+#include "SeriesArt.h"
 
 namespace drone
 {
@@ -76,6 +77,7 @@ private:
     float scopeGain = 1.0f;
     bool dragging = false;
     juce::StringArray padTargets;
+    std::unique_ptr<CentreArt> art;   // Ink / Mythic: print or sigil instead of the oscilloscope
 };
 
 class Cables : public juce::Component
@@ -96,6 +98,7 @@ public:
     PresetBar (ProcessorBase&, const Palette&);
     ~PresetBar() override;
     void paint (juce::Graphics&) override;
+    void paintSeries (juce::Graphics&);
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
@@ -115,6 +118,7 @@ private:
                stopB { IconButton::Kind::Stop, "Stop", "Stop all sound now: cuts the long drone tails (before you pick the next preset)" },
                dice { IconButton::Kind::Dice, "Dice", "Roll the dice: randomise all unlocked sections" };
     juce::Rectangle<int> nameArea, segArea;
+    juce::Image libPrint; juce::String libPrintKey; bool libHover = false;   // Ink: the library key shows the current preset's print
     int tick = 0;
     float level = 0.0f;          // smoothed output level, moves the dust logo
     double logoTime = 0.0, lastTick = 0.0;

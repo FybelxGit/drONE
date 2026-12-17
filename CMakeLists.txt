@@ -58,7 +58,9 @@ set(DRONE_SHARED_SOURCES
     Source/shared/Displays.cpp
     Source/shared/Pages.cpp
     Source/shared/LiteEditor.cpp
-    Source/shared/FileOps.cpp)
+    Source/shared/FileOps.cpp
+    Source/shared/SeriesAssets.cpp
+    Source/shared/SeriesArt.cpp)
 if(MINGW)
     list(APPEND DRONE_SHARED_SOURCES Source/shared/MinGWSupport.cpp)
 endif()
@@ -80,7 +82,6 @@ function(drone_configure target)
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endfunction()
 
-# ---------------- drONE (instrument) ----------------
 # cross builds (e.g. Windows from Linux with MinGW) cannot run the plug-in to write its VST3 moduleinfo
 if(CMAKE_CROSSCOMPILING)
     set(DRONE_VST3_AUTO_MANIFEST FALSE)
@@ -88,79 +89,62 @@ else()
     set(DRONE_VST3_AUTO_MANIFEST TRUE)
 endif()
 
-juce_add_plugin(drONE
-    COMPANY_NAME "drONE Audio"
-    BUNDLE_ID "com.droneaudio.drone"
-    PLUGIN_MANUFACTURER_CODE DrnA
-    PLUGIN_CODE DrnS
-    FORMATS ${DRONE_FORMATS}
-    PRODUCT_NAME "drONE"
-    IS_SYNTH TRUE
-    NEEDS_MIDI_INPUT TRUE
-    NEEDS_MIDI_OUTPUT FALSE
-    VST3_CATEGORIES Instrument Synth
-    AU_MAIN_TYPE kAudioUnitType_MusicDevice
-    COPY_PLUGIN_AFTER_BUILD FALSE
-    VST3_AUTO_MANIFEST ${DRONE_VST3_AUTO_MANIFEST})
-target_sources(drONE PRIVATE Source/synth/SynthMain.cpp ${DRONE_SHARED_SOURCES})
-drone_configure(drONE)
-drone_clap(drONE "com.droneaudio.drone" instrument synthesizer ambient stereo)
+# ---------------- artwork of the Ink and Mythic series (backgrounds + type faces) ----------------
+file(GLOB DRONE_SERIES_ASSETS CONFIGURE_DEPENDS Source/series/assets/*.jpg Source/series/assets/*.ttf Source/series/assets/*.otf)
+juce_add_binary_data(drone_series_data HEADER_NAME SeriesData.h NAMESPACE SeriesData SOURCES ${DRONE_SERIES_ASSETS})
+set_target_properties(drone_series_data PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# ---------------- drONE FX (effect) ----------------
-juce_add_plugin(drONE_FX
-    COMPANY_NAME "drONE Audio"
-    BUNDLE_ID "com.droneaudio.dronefx"
-    PLUGIN_MANUFACTURER_CODE DrnA
-    PLUGIN_CODE DrnF
-    FORMATS ${DRONE_FORMATS}
-    PRODUCT_NAME "drONE FX"
-    IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT TRUE
-    NEEDS_MIDI_OUTPUT FALSE
-    VST3_CATEGORIES Fx Reverb
-    AU_MAIN_TYPE kAudioUnitType_Effect
-    COPY_PLUGIN_AFTER_BUILD FALSE
-    VST3_AUTO_MANIFEST ${DRONE_VST3_AUTO_MANIFEST})
-target_sources(drONE_FX PRIVATE Source/fx/FxMain.cpp ${DRONE_SHARED_SOURCES})
-drone_configure(drONE_FX)
-drone_clap(drONE_FX "com.droneaudio.dronefx" audio-effect reverb granular ambient stereo)
+# ---------------- the plug-ins: three looks (series) x four plug-ins ----------------
+# Analog keeps the codes and IDs of the original drONE plug-ins, so existing sessions open in drONE Analog.
+# Series index: 0 Analog, 1 Ink, 2 Mythic.
+set(DRONE_SERIES_ONLY "" CACHE STRING "Build only this series (Analog, Ink or Mythic; empty = all)")
 
-# ---------------- drONE Lite / drONE FX Lite (one knob) ----------------
-juce_add_plugin(drONE_Lite
-    COMPANY_NAME "drONE Audio"
-    BUNDLE_ID "com.droneaudio.dronelite"
-    PLUGIN_MANUFACTURER_CODE DrnA
-    PLUGIN_CODE DrnL
-    FORMATS ${DRONE_FORMATS}
-    PRODUCT_NAME "drONE Lite"
-    IS_SYNTH TRUE
-    NEEDS_MIDI_INPUT TRUE
-    NEEDS_MIDI_OUTPUT FALSE
-    VST3_CATEGORIES Instrument Synth
-    AU_MAIN_TYPE kAudioUnitType_MusicDevice
-    COPY_PLUGIN_AFTER_BUILD FALSE
-    VST3_AUTO_MANIFEST ${DRONE_VST3_AUTO_MANIFEST})
-target_sources(drONE_Lite PRIVATE Source/synth/SynthLiteMain.cpp ${DRONE_SHARED_SOURCES})
-drone_configure(drONE_Lite)
-drone_clap(drONE_Lite "com.droneaudio.dronelite" instrument synthesizer ambient stereo)
+function(drone_plugin target series_index product code bundle main is_synth midi_in vst3_cat au_type clap_id)
+    juce_add_plugin(${target}
+        COMPANY_NAME "drONE Audio"
+        BUNDLE_ID "${bundle}"
+        PLUGIN_MANUFACTURER_CODE DrnA
+        PLUGIN_CODE ${code}
+        FORMATS ${DRONE_FORMATS}
+        PRODUCT_NAME "${product}"
+        IS_SYNTH ${is_synth}
+        NEEDS_MIDI_INPUT ${midi_in}
+        NEEDS_MIDI_OUTPUT FALSE
+        VST3_CATEGORIES ${vst3_cat}
+        AU_MAIN_TYPE ${au_type}
+        COPY_PLUGIN_AFTER_BUILD FALSE
+        VST3_AUTO_MANIFEST ${DRONE_VST3_AUTO_MANIFEST})
+    target_sources(${target} PRIVATE ${main} ${DRONE_SHARED_SOURCES})
+    target_compile_definitions(${target} PRIVATE DRONE_SERIES=${series_index})
+    if(NOT series_index EQUAL 0)
+        target_compile_definitions(${target} PRIVATE DRONE_SERIES_ASSETS=1)
+        target_link_libraries(${target} PRIVATE drone_series_data)
+    endif()
+    drone_configure(${target})
+    drone_clap(${target} "${clap_id}" ${ARGN})
+endfunction()
 
-juce_add_plugin(drONE_FX_Lite
-    COMPANY_NAME "drONE Audio"
-    BUNDLE_ID "com.droneaudio.dronefxlite"
-    PLUGIN_MANUFACTURER_CODE DrnA
-    PLUGIN_CODE DrnK
-    FORMATS ${DRONE_FORMATS}
-    PRODUCT_NAME "drONE FX Lite"
-    IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT FALSE
-    NEEDS_MIDI_OUTPUT FALSE
-    VST3_CATEGORIES Fx Reverb
-    AU_MAIN_TYPE kAudioUnitType_Effect
-    COPY_PLUGIN_AFTER_BUILD FALSE
-    VST3_AUTO_MANIFEST ${DRONE_VST3_AUTO_MANIFEST})
-target_sources(drONE_FX_Lite PRIVATE Source/fx/FxLiteMain.cpp ${DRONE_SHARED_SOURCES})
-drone_configure(drONE_FX_Lite)
-drone_clap(drONE_FX_Lite "com.droneaudio.dronefxlite" audio-effect reverb ambient stereo)
+function(drone_series name index prefix codes idsuffix)
+    if(DRONE_SERIES_ONLY AND NOT DRONE_SERIES_ONLY STREQUAL name)
+        return()
+    endif()
+    list(GET codes 0 cS)
+    list(GET codes 1 cF)
+    list(GET codes 2 cL)
+    list(GET codes 3 cK)
+    drone_plugin(${prefix} ${index} "drONE ${name}" ${cS} "com.droneaudio.drone${idsuffix}" Source/synth/SynthMain.cpp
+                 TRUE TRUE "Instrument Synth" kAudioUnitType_MusicDevice "com.droneaudio.drone${idsuffix}" instrument synthesizer ambient stereo)
+    drone_plugin(${prefix}_FX ${index} "drONE ${name} FX" ${cF} "com.droneaudio.dronefx${idsuffix}" Source/fx/FxMain.cpp
+                 FALSE TRUE "Fx Reverb" kAudioUnitType_Effect "com.droneaudio.dronefx${idsuffix}" audio-effect reverb granular ambient stereo)
+    drone_plugin(${prefix}_Lite ${index} "drONE ${name} Lite" ${cL} "com.droneaudio.dronelite${idsuffix}" Source/synth/SynthLiteMain.cpp
+                 TRUE TRUE "Instrument Synth" kAudioUnitType_MusicDevice "com.droneaudio.dronelite${idsuffix}" instrument synthesizer ambient stereo)
+    drone_plugin(${prefix}_FX_Lite ${index} "drONE ${name} FX Lite" ${cK} "com.droneaudio.dronefxlite${idsuffix}" Source/fx/FxLiteMain.cpp
+                 FALSE FALSE "Fx Reverb" kAudioUnitType_Effect "com.droneaudio.dronefxlite${idsuffix}" audio-effect reverb ambient stereo)
+endfunction()
+
+drone_series(Analog 0 drONE        "DrnS;DrnF;DrnL;DrnK" "")
+drone_series(Ink    1 drONE_Ink    "DrIS;DrIF;DrIL;DrIK" ".ink")
+drone_series(Mythic 2 drONE_Mythic "DrMS;DrMF;DrML;DrMK" ".mythic")
 
 # ---------------- CLAP host test: loads each .clap like a DAW and plays it ----------------
 if(DRONE_CLAP)
@@ -193,7 +177,8 @@ if(DRONE_BUILD_HOST_TEST)
     target_include_directories(drone_snapshot PRIVATE Source)
     target_compile_definitions(drone_snapshot PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JucePlugin_Name="drONE" JucePlugin_Build_Standalone=0)
-    target_link_libraries(drone_snapshot PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+    target_link_libraries(drone_snapshot PRIVATE juce::juce_audio_utils juce::juce_dsp drone_series_data PUBLIC juce::juce_recommended_config_flags)
+    target_compile_definitions(drone_snapshot PRIVATE DRONE_SERIES_ASSETS=1)
     juce_add_console_app(drone_tutorial PRODUCT_NAME "drone_tutorial")
     target_sources(drone_tutorial PRIVATE tools/tutorial.cpp ${DRONE_SHARED_SOURCES})
     target_include_directories(drone_tutorial PRIVATE Source)
@@ -223,7 +208,8 @@ if(DRONE_BUILD_HOST_TEST)
     target_include_directories(drone_fileops_test PRIVATE Source)
     target_compile_definitions(drone_fileops_test PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JucePlugin_Name="drONE" JucePlugin_Build_Standalone=0)
-    target_link_libraries(drone_fileops_test PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+    target_link_libraries(drone_fileops_test PRIVATE juce::juce_audio_utils juce::juce_dsp drone_series_data PUBLIC juce::juce_recommended_config_flags)
+    target_compile_definitions(drone_fileops_test PRIVATE DRONE_SERIES_ASSETS=1)
     juce_add_console_app(drone_viz2 PRODUCT_NAME "drone_viz2")
     target_sources(drone_viz2 PRIVATE tools/viz2.cpp ${DRONE_SHARED_SOURCES})
     target_include_directories(drone_viz2 PRIVATE Source)

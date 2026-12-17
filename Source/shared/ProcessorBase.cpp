@@ -115,13 +115,15 @@ juce::AudioProcessor::BusesProperties ProcessorBase::makeBuses (bool isSynth)
     return b.withOutput ("Output", juce::AudioChannelSet::stereo(), true);
 }
 
-ProcessorBase::ProcessorBase (bool isSynth, bool isLite)
+ProcessorBase::ProcessorBase (bool isSynth, bool isLite, Series look)
     : AudioProcessor (makeBuses (isSynth)),
       lite (isLite),
+      series (look),
       apvts (*this, &undo, "DRONE", createLayout (isSynth, isLite)),
       presets (apvts, isSynth),
       synth (isSynth)
 {
+    currentSeries() = look;
     const auto& defs = paramDefs();
     numDefs = (int) defs.size();
     rawByDef.assign ((size_t) numDefs, nullptr);

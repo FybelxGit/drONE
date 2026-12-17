@@ -38,6 +38,8 @@ static void save (const juce::Image& img, const juce::File& out)
 }
 
 static bool gKeepSkin = false;
+static drone::Series gSeries = drone::Series::Analog;
+static float gScale = std::getenv ("SCALE") ? (float) std::atof (std::getenv ("SCALE")) : 1.0f;   // picture scale
 static std::function<float (double)> gInput;
 static std::function<void (int, juce::MidiBuffer&)> gMidi;   // optional MIDI per 512-sample block               // optional FX input signal (seconds -> sample)
 static std::function<void (drone::ProcessorBase&, drone::DroneEditor&)> gPost;   // runs after the audio, before the picture
@@ -45,7 +47,7 @@ static void shoot (bool synth, int program, const juce::File& out, const juce::S
                    Setup setup = {}, UiSetup ui = {}, bool night = false, juce::Rectangle<int> crop = {}, bool menu = false)
 {
     if (! gKeepSkin) drone::DroneEditor::setNightSetting (night);
-    drone::ProcessorBase p (synth);
+    drone::ProcessorBase p (synth, false, gSeries);
     p.setPlayConfigDetails (synth ? 0 : 2, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
     p.setCurrentProgram (program);
@@ -78,7 +80,7 @@ static void shoot (bool synth, int program, const juce::File& out, const juce::S
     }
     if (gPost) { gPost (p, de); juce::MessageManager::getInstance()->runDispatchLoopUntil (300); }
     if (ui && menu) ui (p, de);   // menus are built synchronously; shoot before the menu timer can dismiss it
-    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, gScale);
     if (menu) juce::PopupMenu::dismissAllActiveMenus();
     if (! crop.isEmpty()) img = img.getClippedImage (crop);
     save (img, out);
@@ -139,6 +141,41 @@ int main (int argc, char** argv)
         gPost = nullptr; gInput = nullptr;
     };
     if (std::getenv ("KEYONLY")) { keyShots(); return 0; }
+    if (std::getenv ("SERIES"))
+    {   // the Ink (day + night) and Mythic panels: drONE, drONE FX and both Lite versions
+        gKeepSkin = true;
+        struct Look { drone::Series s; int skin; const char* tag; };
+        for (auto look : { Look { drone::Series::Ink, 0, "ink_day" }, Look { drone::Series::Ink, 1, "ink_night" }, Look { drone::Series::Mythic, 0, "mythic" } })
+        {
+            if (std::getenv ("ONLY") && juce::String (std::getenv ("ONLY")) != look.tag) continue;
+            gSeries = drone::currentSeries() = look.s;
+            drone::DroneEditor::setSkinSetting (true, look.skin); drone::DroneEditor::setSkinSetting (false, look.skin);
+            const juce::String t (look.tag);
+            shoot (true, 7, dir.getChildFile ("series_" + t + "_synth.png"), {}, lfoOnCutoff);
+            shoot (true, 7, dir.getChildFile ("series_" + t + "_library.png"), {}, {}, [] (drone::ProcessorBase&, drone::DroneEditor& e) { e.openBrowser(); });
+            if (std::getenv ("SYNTHONLY")) continue;
+            shoot (false, 2, dir.getChildFile ("series_" + t + "_fx.png"));
+            for (int synth = 1; synth >= 0; --synth)
+            {
+                drone::ProcessorBase p (synth == 1, true, look.s);
+                p.setPlayConfigDetails (synth ? 0 : 2, 2, 48000.0, 512); p.prepareToPlay (48000.0, 512);
+                if (auto* prm = p.apvts.getParameter ("drone")) prm->setValueNotifyingHost (0.6f);
+                std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setVisible (true);
+                juce::AudioBuffer<float> buf (2, 512);
+                for (int fr = 0; fr < 60; ++fr)
+                {
+                    juce::MidiBuffer midi;
+                    if (synth && fr == 0) for (int n : { 48, 55, 62, 67 }) midi.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 100), 0);
+                    buf.clear(); p.processBlock (buf, midi);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+                }
+                save (ed->createComponentSnapshot (ed->getLocalBounds(), true, gScale), dir.getChildFile ("series_" + t + (synth ? "_lite.png" : "_fx_lite.png")));
+            }
+        }
+        gSeries = drone::currentSeries() = drone::Series::Analog;
+        gKeepSkin = false;
+        return 0;
+    }
     if (std::getenv ("LITE"))
     {
         for (int synth = 1; synth >= 0; --synth)

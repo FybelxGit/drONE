@@ -18,23 +18,22 @@ permissions:
   contents: write     # attach the installers to the GitHub release of a v* tag
 
 jobs:
+  # ---- 1. every series is built and tested on its own runner (Analog, Ink, Mythic x Windows, macOS, Linux)
   build:
     strategy:
       fail-fast: false
       matrix:
+        os: [windows-latest, macos-15, ubuntu-24.04]
+        series: [Analog, Ink, Mythic]
         include:
-          - os: windows-latest
-            name: Windows
-          - os: macos-15
-            name: macOS
-          - os: ubuntu-24.04
-            name: Linux
+          - { os: windows-latest, name: Windows }
+          - { os: macos-15, name: macOS }
+          - { os: ubuntu-24.04, name: Linux }
+          - { series: Analog, prefix: drONE, codes: "DrnS DrnF DrnL DrnK" }
+          - { series: Ink, prefix: drONE_Ink, codes: "DrIS DrIF DrIL DrIK" }
+          - { series: Mythic, prefix: drONE_Mythic, codes: "DrMS DrMF DrML DrMK" }
     runs-on: ${{ matrix.os }}
-    name: ${{ matrix.name }}
-    env:
-      HAS_MAC_CERT: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
-      SIGN_WINDOWS: ${{ secrets.SIGNPATH_API_TOKEN != '' && startsWith(github.ref, 'refs/tags/v') }}
-
+    name: ${{ matrix.name }} ${{ matrix.series }}
     steps:
       - uses: actions/checkout@v4
 
@@ -48,21 +47,25 @@ jobs:
       - name: Configure
         shell: bash
         run: |
-          if [ "$RUNNER_OS" == "macOS" ]; then
-            cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DDRONE_BUILD_HOST_TEST=ON
-          else
-            cmake -B build -DCMAKE_BUILD_TYPE=Release -DDRONE_BUILD_HOST_TEST=ON
-          fi
+          ARGS="-DCMAKE_BUILD_TYPE=Release -DDRONE_BUILD_HOST_TEST=ON -DDRONE_SERIES_ONLY=${{ matrix.series }}"
+          if [ "$RUNNER_OS" == "macOS" ]; then ARGS="$ARGS -DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"; fi
+          cmake -B build $ARGS
 
       - name: Build plugins
         shell: bash
         run: |
-          TARGETS="drONE_VST3 drONE_FX_VST3 drONE_Standalone drONE_FX_Standalone drONE_Lite_VST3 drONE_FX_Lite_VST3 drONE_Lite_Standalone drONE_FX_Lite_Standalone drone_preset_tool"
-          TARGETS="$TARGETS drONE_CLAP drONE_FX_CLAP drONE_Lite_CLAP drONE_FX_Lite_CLAP drone_clap_test drone_host_test"
-          if [ "$RUNNER_OS" == "macOS" ]; then TARGETS="$TARGETS drONE_AU drONE_FX_AU drONE_Lite_AU drONE_FX_Lite_AU"; fi
+          P=${{ matrix.prefix }}
+          TARGETS="drone_clap_test drone_host_test"
+          if [ "${{ matrix.series }}" == "Analog" ]; then TARGETS="$TARGETS drone_preset_tool"; fi
+          for v in "" _FX _Lite _FX_Lite; do
+            TARGETS="$TARGETS ${P}${v}_VST3 ${P}${v}_Standalone ${P}${v}_CLAP"
+            if [ "$RUNNER_OS" == "macOS" ]; then TARGETS="$TARGETS ${P}${v}_AU"; fi
+          done
           for t in $TARGETS; do cmake --build build --config Release --target $t --parallel 4; done
 
+      # the sound is the same in every series: the presets are tested once
       - name: Test presets (DSP, no NaN, loudness)
+        if: matrix.series == 'Analog'
         shell: bash
         run: |
           TOOL=$(find build -type f \( -name drone_preset_tool -o -name drone_preset_tool.exe \) | head -n 1)
@@ -72,27 +75,16 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist/VST3 dist/Standalone dist/CLAP
-          for p in "drONE" "drONE_FX:drONE FX" "drONE_Lite:drONE Lite" "drONE_FX_Lite:drONE FX Lite"; do
-            T="${p%%:*}"; N="${p#*:}"
+          if [ "$RUNNER_OS" == "macOS" ]; then mkdir -p dist/AU; fi
+          P=${{ matrix.prefix }}
+          for v in ":" "_FX: FX" "_Lite: Lite" "_FX_Lite: FX Lite"; do
+            T="${P}${v%%:*}"; N="drONE ${{ matrix.series }}${v#*:}"
+            cp -R "build/${T}_artefacts/Release/VST3/$N.vst3" dist/VST3/
             cp -R "build/${T}_artefacts/Release/CLAP/$N.clap" dist/CLAP/
+            cp -R build/${T}_artefacts/Release/Standalone/* dist/Standalone/ || true
+            if [ "$RUNNER_OS" == "macOS" ]; then cp -R "build/${T}_artefacts/Release/AU/$N.component" dist/AU/; fi
           done
-          cp -R "build/drONE_artefacts/Release/VST3/drONE.vst3" dist/VST3/
-          cp -R "build/drONE_FX_artefacts/Release/VST3/drONE FX.vst3" dist/VST3/
-          cp -R "build/drONE_Lite_artefacts/Release/VST3/drONE Lite.vst3" dist/VST3/
-          cp -R "build/drONE_FX_Lite_artefacts/Release/VST3/drONE FX Lite.vst3" dist/VST3/
-          cp -R build/drONE_artefacts/Release/Standalone/* dist/Standalone/ || true
-          cp -R build/drONE_Lite_artefacts/Release/Standalone/* dist/Standalone/ || true
-          cp -R build/drONE_FX_Lite_artefacts/Release/Standalone/* dist/Standalone/ || true
-          cp -R build/drONE_FX_artefacts/Release/Standalone/* dist/Standalone/ || true
-          if [ "$RUNNER_OS" == "macOS" ]; then
-            mkdir -p dist/AU
-            cp -R "build/drONE_artefacts/Release/AU/drONE.component" dist/AU/
-            cp -R "build/drONE_FX_artefacts/Release/AU/drONE FX.component" dist/AU/
-            cp -R "build/drONE_Lite_artefacts/Release/AU/drONE Lite.component" dist/AU/
-            cp -R "build/drONE_FX_Lite_artefacts/Release/AU/drONE FX Lite.component" dist/AU/
-          fi
-          cp README.md dist/
-          cp "docs/drONE Handbuch.pdf" dist/ || true
+          ls -R dist | head -n 60
 
       # every CLAP is loaded like a DAW would: instrument plays a held note, effect a test tone; checks sound,
       # NaN and the state round trip
@@ -121,10 +113,56 @@ jobs:
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           sleep 3
           auval -a | grep -i drone || true
-          auval -v aumu DrnS DrnA
-          auval -v aufx DrnF DrnA
-          auval -v aumu DrnL DrnA
-          auval -v aufx DrnK DrnA
+          set -- ${{ matrix.codes }}
+          auval -v aumu $1 DrnA
+          auval -v aufx $2 DrnA
+          auval -v aumu $3 DrnA
+          auval -v aufx $4 DrnA
+
+      # tar keeps the executable bits and symlinks of the bundles (artifacts alone would lose them)
+      - name: Pack
+        shell: bash
+        run: tar -cf drONE-${{ matrix.name }}-${{ matrix.series }}.tar dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drONE-${{ matrix.name }}-${{ matrix.series }}
+          path: drONE-${{ matrix.name }}-${{ matrix.series }}.tar
+
+  # ---- 2. one installer per platform with all three series
+  package:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-15
+            name: macOS
+          - os: ubuntu-24.04
+            name: Linux
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }} installer
+    env:
+      HAS_MAC_CERT: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
+      SIGN_WINDOWS: ${{ secrets.SIGNPATH_API_TOKEN != '' && startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: drONE-${{ matrix.name }}-*
+          path: packs
+          merge-multiple: true
+
+      - name: Unpack and documents
+        shell: bash
+        run: |
+          for t in packs/*.tar; do tar -xf "$t"; done
+          cp README.md dist/
+          cp "docs/drONE Handbuch.pdf" dist/ || true
+          ls dist dist/VST3
 
       - name: Import macOS certificates
         if: runner.os == 'macOS' && env.HAS_MAC_CERT == 'true'
@@ -236,11 +274,6 @@ jobs:
         with:
           name: drONE-${{ matrix.name }}-installer
           path: installer-out
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: drONE-${{ matrix.name }}-plugins
-          path: dist
 
       - name: Attach installers to the release (v* tags only)
         if: startsWith(github.ref, 'refs/tags/v')

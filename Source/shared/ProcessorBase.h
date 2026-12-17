@@ -8,6 +8,7 @@
 #include "LiteMorph.h"
 #include "dsp/KeyDetector.h"
 #include "dsp/Limiter.h"
+#include "Series.h"
 
 namespace drone
 {
@@ -15,8 +16,9 @@ namespace drone
 class ProcessorBase : public juce::AudioProcessor
 {
 public:
-    explicit ProcessorBase (bool isSynth, bool isLite = false);
+    explicit ProcessorBase (bool isSynth, bool isLite = false, Series look = Series::Analog);
     const bool lite;   // drONE Lite / drONE FX Lite: one knob, everything else follows it
+    const Series series;   // the look of this binary: Analog, Ink or Mythic (sound and presets are identical)
     ~ProcessorBase() override;
 
     // ---- AudioProcessor ----
@@ -29,7 +31,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return synth ? "drONE" : "drONE FX"; }
+    const juce::String getName() const override { return productName (series, synth, lite); }
     bool acceptsMidi() const override { return true; }   // FX: MIDI learn / CC control
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }

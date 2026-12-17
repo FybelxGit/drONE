@@ -3,6 +3,7 @@
 #include "ParamInfo.h"
 #include "DustLogo.h"
 #include "FileOps.h"
+#include "SeriesArt.h"
 
 #if defined (__GNUC__)
  #pragma GCC diagnostic ignored "-Wmissing-field-initializers"   // page tables list only the fields they use
@@ -35,6 +36,9 @@ inline const Layout& get (bool synth)
     return synth ? s : f;
 }
 }
+
+/** Ink / Mythic: the centre piece (print or sigil) takes the place of the oscilloscope and its bezel. */
+inline juce::Rectangle<int> seriesCentreRect (bool synth) { return synth ? juce::Rectangle<int> { 318, 44, 324, 252 } : juce::Rectangle<int> { 30, 44, 316, 252 }; }
 
 /** Rendered panel textures shared by all editor instances (message thread only). */
 static juce::Image& textureCache (const juce::String& key)
@@ -146,14 +150,18 @@ void Knob::paint (juce::Graphics& g)
     const auto kb = slider.getBounds().toFloat();
     const juce::Point<float> c (kb.getCentreX(), kb.getY() + kb.getWidth() * 0.5f);
     const float r = (float) knobSize * 0.5f;
+    const auto& lf = static_cast<DroneLookAndFeel&> (getLookAndFeel());
+    const bool series = lf.series();
+    if (series) ink = lf.inkFor (*this);
     // seen from above: only a soft contact shadow, a little towards the bottom right
-    for (int i = 0; i < (exportMode() ? 0 : 5); ++i)
+    for (int i = 0; i < (exportMode() || series ? 0 : 5); ++i)
     {
         const float t = (float) i / 4.0f;
         g.setColour (juce::Colours::black.withAlpha (0.12f * (1.0f - t * 0.7f)));
         g.fillEllipse (juce::Rectangle<float> ((r - 3.0f) * 2.0f + r * 0.22f * t, (r - 3.0f) * 2.0f + r * 0.22f * t).withCentre (c.translated (r * 0.06f + r * 0.05f * t, r * 0.09f + r * 0.07f * t)));
     }
-    DroneLookAndFeel::drawScale (g, c, r, kStart, kEnd, ink.withAlpha (0.85f), numbers);
+    if (series) DroneLookAndFeel::drawSeriesScale (g, c, r, (float) slider.valueToProportionOfLength (slider.getValue()), kStart, kEnd, ink, lf.pal);
+    else DroneLookAndFeel::drawScale (g, c, r, kStart, kEnd, ink.withAlpha (0.85f), numbers);
 
     // modulation: amber LED ring segment from the set value to the modulated value, faint band = range
     const auto& pal = static_cast<DroneLookAndFeel&> (getLookAndFeel()).pal;
@@ -186,8 +194,9 @@ void Knob::paint (juce::Graphics& g)
     {
         const float tw = juce::GlyphArrangement::getStringWidth (DroneLookAndFeel::font (10.0f, true), txt) + 10.0f;
         const auto tag = juce::Rectangle<float> (tw, 14.0f).withCentre (lr.toFloat().getCentre());
-        g.setColour (learning && (juce::Time::getMillisecondCounter() / 300) % 2 ? pal.led : juce::Colour (0xffe9e3cf)); g.fillRect (tag);
-        g.setColour (juce::Colour (0xff1a1a18));
+        g.setColour (learning && (juce::Time::getMillisecondCounter() / 300) % 2 ? pal.led : (series ? ink : juce::Colour (0xffe9e3cf)));
+        if (series) g.fillRoundedRectangle (tag, 3.0f); else g.fillRect (tag);
+        g.setColour (series ? (ink.getPerceivedBrightness() > 0.5f ? juce::Colour (0xff141614) : juce::Colour (0xfff4f3ef)) : juce::Colour (0xff1a1a18));
     }
     else g.setColour (ink);
     g.setFont (DroneLookAndFeel::font (10.0f, true));
@@ -214,6 +223,7 @@ Scope::Scope (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
     padTargets = { "gSize", "density", "posScatter", "pitchScatter", "motion", "tame", "mix", "decay", "vSize", "shimmer", "stretch" };
     dots.reserve (400);
     scope.resize (480);
+    if (pal.series != 0) art = std::make_unique<CentreArt> (p, false);
     startTimerHz (30);
 }
 
@@ -270,6 +280,14 @@ void Scope::timerCallback()
 {
     const auto gr = grid();
     const int n = proc.readGrains (evtRead, evtBuf.data(), (int) evtBuf.size());
+    if (art)
+    {
+        std::vector<juce::Point<float>> grains;
+        for (int i = 0; i < n; ++i) grains.push_back ({ evtBuf[(size_t) i].pos, juce::jlimit (-24.0f, 24.0f, evtBuf[(size_t) i].semi) / 24.0f });
+        art->tick (grains);
+        repaint();
+        return;
+    }
     for (int i = 0; i < n; ++i)
     {
         const auto& e = evtBuf[(size_t) i];
@@ -308,6 +326,25 @@ static void drawDashed (juce::Graphics& g, juce::Line<float> l, float dash, floa
 void Scope::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
+    if (art)
+    {
+        art->paint (g, b.reduced (4.0f, 2.0f), pal);
+        // the XY pad stays: a small ring where texture (x) and space (y) are set
+        const float px = (float) proc.apvts.state.getProperty ("padX", 0.35f);
+        const float py = (float) proc.apvts.state.getProperty ("padY", 0.45f);
+        const auto gr = grid();
+        const juce::Point<float> pc (gr.getX() + px * gr.getWidth(), gr.getY() + (1.0f - py) * gr.getHeight());
+        const auto ink = pal.series == 1 ? pal.paperInk : pal.bedInk;
+        g.setColour (ink.withAlpha (dragging || isMouseOver() ? 0.85f : 0.35f));
+        g.drawEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre (pc), 1.0f);
+        g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (pc));
+        if (dragging || isMouseOver())
+        {
+            g.setFont (DroneLookAndFeel::font (8.5f, false));
+            g.drawText ("texture  x   /   space  y", b.withHeight (14.0f), juce::Justification::centred);
+        }
+        return;
+    }
     juce::Path clip; clip.addRoundedRectangle (b, 7.0f);
     g.reduceClipRegion (clip);
 
@@ -537,6 +574,7 @@ PresetBar::PresetBar (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
     locksB.onClick = [this] { diceMenu(); };
     undoB.setTooltip ("Undo"); redoB.setTooltip ("Redo"); copy.setTooltip ("Copy the current state to the other slot");
     locksB.setTooltip ("Lock windows: a locked window keeps its settings when the dice rolls");
+    if (pal.series == 1) libraryB.setVisible (false);   // Ink: the key is the preset's print (drawn by the bar)
     proc.presets.addChangeListener (this);
     startTimerHz (20);
 }
@@ -583,6 +621,7 @@ static void drawLogo (juce::Graphics& g, juce::Rectangle<float> r, const Palette
 
 void PresetBar::paint (juce::Graphics& g)
 {
+    if (pal.series != 0) { paintSeries (g); return; }
     g.setColour (pal.bar); g.fillAll();
     g.setColour (juce::Colour (0xff000000)); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
     // the drONE knob dissolves the logo, like in the Lite versions; the sound itself blows more dust off it
@@ -612,14 +651,69 @@ void PresetBar::paint (juce::Graphics& g)
     }
 }
 
+/** Ink / Mythic: no bar, the print / glass shows through. Category stamp, name with drop-down arrow, number. */
+void PresetBar::paintSeries (juce::Graphics& g)
+{
+    const auto& lf = static_cast<DroneLookAndFeel&> (getLookAndFeel());
+    const auto ink = lf.inkFor (*this);
+    float one = 0.5f;
+    if (auto* prm = proc.apvts.getRawParameterValue ("one")) one = prm->load();
+    drawLogo (g, { 18.0f, 9.0f, 150.0f, (float) getHeight() - 18.0f }, pal, ! proc.synth,
+              juce::jlimit (0.0f, 1.0f, 0.08f + 0.45f * one + 0.4f * level), exportMode() ? 0.0 : logoTime);
+    if (pal.series == 1)
+    {   // the library key: the current preset's print
+        const auto key = proc.presets.getCurrentName() + "|" + proc.presets.getCurrentCategory() + (pal.night ? "n" : "d");
+        if (key != libPrintKey || libPrint.isNull())
+        {
+            libPrintKey = key;
+            libPrint = renderInkPrint (printDNA (proc.apvts, proc.synth), printSeed (proc.presets.getCurrentName()), 64, 44,
+                                       categoryInk (proc.presets.getCurrentCategory(), pal.night));
+        }
+        const auto lb = libraryB.getBounds().toFloat().expanded (4.0f, 0.0f);
+        g.setColour (ink.withAlpha (libHover ? 0.7f : 0.35f)); g.drawRoundedRectangle (lb.reduced (0.5f), 3.0f, 1.0f);
+        g.drawImage (libPrint, lb.reduced (2.0f), juce::RectanglePlacement::centred);
+    }
+    // preset number
+    g.setColour (ink.withAlpha (0.7f)); g.setFont (DroneLookAndFeel::font (12.0f, false));
+    g.drawText ("No. " + juce::String (proc.presets.getCurrentIndex() + 1), segArea, juce::Justification::centred);
+    const auto n = nameArea.toFloat();
+    // the category as a small stamp, then the name
+    const auto cat = proc.presets.getCurrentCategory();
+    const auto catCol = pal.series == 1 ? categoryInk (cat, pal.night) : ink;
+    g.setFont (DroneLookAndFeel::font (8.0f, true));
+    const float cw = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), cat.toUpperCase()) + 10.0f;
+    const auto stamp = juce::Rectangle<float> (n.getX(), n.getCentreY() - 7.0f, juce::jmin (70.0f, cw), 14.0f);
+    g.setColour (catCol.withAlpha (0.85f)); g.drawRoundedRectangle (stamp, 2.0f, 1.0f);
+    g.drawFittedText (cat.toUpperCase(), stamp.toNearestInt(), juce::Justification::centred, 1);
+    g.setColour (ink); g.setFont (DroneLookAndFeel::font (pal.series == 2 ? 14.0f : 13.5f, pal.series != 2));
+    g.drawText (proc.presets.getCurrentName(), n.withTrimmedLeft (stamp.getWidth() + 8.0f).withTrimmedRight (14.0f), juce::Justification::centredLeft);
+    g.setColour (ink.withAlpha (0.4f)); g.drawHorizontalLine ((int) n.getBottom(), n.getX(), n.getRight());
+    juce::Path arrow; const float ax = n.getRight() - 6, ay = n.getCentreY();
+    arrow.addTriangle (ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3);
+    g.setColour (ink.withAlpha (0.75f)); g.fillPath (arrow);
+    const int nl = proc.lockedWindows().size();
+    if (nl > 0)
+    {
+        g.setColour (ink.withAlpha (0.65f)); g.setFont (DroneLookAndFeel::font (8.0f, true));
+        g.drawText (juce::String (nl) + " LOCKED", juce::Rectangle<int> (locksB.getRight() + 4, 0, 60, getHeight()), juce::Justification::centredLeft);
+    }
+}
+
 void PresetBar::mouseUp (const juce::MouseEvent& e)
 {
+    if (pal.series == 1 && libraryB.getBounds().expanded (4, 0).contains (e.getPosition())) { if (onOpenBrowser) onOpenBrowser(); return; }
     if (nameArea.contains (e.getPosition()) || segArea.contains (e.getPosition())) presetMenu();
     else if (logoArea().contains (e.getPosition()) && onHome) onHome();
 }
 
 void PresetBar::mouseMove (const juce::MouseEvent& e)
 {
+    if (pal.series == 1)
+    {
+        const bool h = libraryB.getBounds().expanded (4, 0).contains (e.getPosition());
+        if (h != libHover) { libHover = h; repaint(); }
+        if (h) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("Open the preset library (search, tags, favourites)"); return; }
+    }
     const bool hot = logoArea().contains (e.getPosition()) || nameArea.contains (e.getPosition()) || segArea.contains (e.getPosition());
     setMouseCursor (hot ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
     setTooltip (logoArea().contains (e.getPosition()) ? "Back to the start page"
@@ -826,7 +920,8 @@ Deck::Deck (ProcessorBase& p, const Palette& pl, std::vector<Page> pg) : proc (p
     }
     pageKeys = std::make_unique<WindowKeys> (p);
     addAndMakeVisible (*pageKeys);
-    setOpaque (true);
+    setOpaque (pal.series == 0);
+    if (pal.series != 0) getProperties().set ("bed", true);   // Ink: the deck lies in the dark moss bed
     tabs[0]->setToggleState (true, juce::dontSendNotification);
     show (0);
 }
@@ -969,6 +1064,26 @@ void Deck::renderPage (juce::Graphics& g, int idx, float scale)
 
 void Deck::paint (juce::Graphics& g)
 {
+    if (pal.series != 0)
+    {   // Ink / Mythic: the bed (or frosted glass) is part of the background; only the page's print
+        const auto pl = plate();
+        auto& B = built[(size_t) current]; auto& P = pages[(size_t) current];
+        const auto ink = pal.bedInk;
+        g.setColour (ink.withAlpha (0.18f)); g.drawHorizontalLine (stripH - 2, 18.0f, (float) getWidth() - 18.0f);
+        g.setColour (ink); g.setFont (DroneLookAndFeel::font (pal.series == 2 ? 11.0f : 9.5f, true));
+        g.drawText (pal.series == 2 ? P.title.toLowerCase().replace ("/", " / ") : P.title, juce::Rectangle<float> (pl.getX() + 18.0f, pl.getY() + 8.0f, 150.0f, 17.0f), juce::Justification::centredLeft);
+        if (B.display)
+        {   // displays sit in a dark well
+            const auto w = B.displayBounds.toFloat().expanded (4.0f);
+            g.setColour (juce::Colours::black.withAlpha (pal.series == 2 ? 0.35f : 0.45f)); g.fillRoundedRectangle (w, 5.0f);
+            g.setColour (ink.withAlpha (0.25f)); g.drawRoundedRectangle (w, 5.0f, 0.8f);
+        }
+        g.setFont (DroneLookAndFeel::font (9.0f, true));
+        g.setColour (ink.withAlpha (0.85f));
+        for (size_t i = 0; i < B.combos.size(); ++i)
+            g.drawText (B.comboLabels[i], B.combos[i]->getBounds().translated (0, -14).withHeight (13), juce::Justification::centredLeft);
+        return;
+    }
     currentSkinIndex() = pal.skin;
     auto& B = built[(size_t) current];
     const float scale = juce::jmax (1.0f, (float) g.getInternalContext().getPhysicalPixelScaleFactor());
@@ -999,6 +1114,7 @@ Keys::Keys (juce::MidiKeyboardState& st, const Palette& p)
     setWantsKeyboardFocus (false);
     setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colour (0x00000000));
     setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0x00000000));
+    if (pal.series == 2) setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0x00000000));   // glass keys: the forest shows through
 }
 
 void Keys::resized()
@@ -1011,6 +1127,19 @@ void Keys::resized()
 
 void Keys::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<float> a, bool isDown, bool isOver, juce::Colour, juce::Colour)
 {
+    if (pal.series == 2)
+    {   // frosted glass keys; a pressed key lights up
+        const auto k = a.reduced (1.0f, 0.0f).withTrimmedBottom (2.0f);
+        g.setColour (juce::Colours::white.withAlpha (isDown ? 0.42f : (isOver ? 0.24f : 0.17f))); g.fillRoundedRectangle (k, 3.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.38f)); g.drawRoundedRectangle (k.reduced (0.5f), 3.0f, 0.8f);
+        if (isDown)
+        {
+            g.setGradientFill (juce::ColourGradient (pal.modRing.withAlpha (0.55f), k.getCentreX(), k.getBottom() - 12.0f, pal.modRing.withAlpha (0.0f), k.getCentreX(), k.getY(), false));
+            g.fillRoundedRectangle (k, 3.0f);
+        }
+        juce::ignoreUnused (note);
+        return;
+    }
     juce::Random kr ((juce::int64) note * 7919);
     const auto k = a.reduced (0.7f, 0.0f).translated (0, kr.nextFloat() * 0.6f);   // keys never sit perfectly level
     const float lip = isDown ? 3.0f : 8.0f;
@@ -1050,6 +1179,15 @@ void Keys::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<float> a,
 
 void Keys::drawBlackNote (int note, juce::Graphics& g, juce::Rectangle<float> a, bool isDown, bool isOver, juce::Colour)
 {
+    if (pal.series == 2)
+    {
+        const auto k = a.reduced (0.5f, 0.0f);
+        g.setColour (juce::Colour (0xff0e1411).withAlpha (isDown ? 0.65f : 0.86f)); g.fillRoundedRectangle (k, 2.5f);
+        g.setColour (juce::Colours::white.withAlpha (isOver ? 0.4f : 0.22f)); g.drawRoundedRectangle (k.reduced (0.5f), 2.5f, 0.8f);
+        if (isDown) { g.setColour (pal.modRing.withAlpha (0.6f)); g.fillRoundedRectangle (k.reduced (2.0f).withTrimmedTop (k.getHeight() * 0.5f), 2.0f); }
+        juce::ignoreUnused (note);
+        return;
+    }
     juce::Random kr ((juce::int64) note * 104729);
     // cast shadow on the white keys: light from the upper left → shadow falls right and towards the player
     for (int i = 0; i < 4; ++i)
@@ -1274,12 +1412,21 @@ void DroneEditor::setNightSetting (bool night)
 
 void DroneEditor::setSkinSetting (bool synth, int index)
 {
+    if (currentSeries() != Series::Analog)
+    {   // Ink: 0 = day, 1 = night (the Mythic series has one skin)
+        settings().setValue (juce::String ("skin.") + seriesName (currentSeries()).toLowerCase() + (synth ? ".synth" : ".fx"), juce::jlimit (0, 1, index));
+        settings().saveIfNeeded();
+        return;
+    }
     settings().setValue (synth ? "skin.synth" : "skin.fx", index);
     settings().saveIfNeeded();
 }
 
 int DroneEditor::skinSetting (bool synth)
 {
+    if (currentSeries() == Series::Mythic) return 0;
+    if (currentSeries() == Series::Ink)
+        return juce::jlimit (0, 1, settings().getIntValue (juce::String ("skin.ink") + (synth ? ".synth" : ".fx"), 0));
     // the instrument starts on Classic, drONE FX on its own Ivory panel
     const int def = synth ? (settings().getBoolValue ("night", false) ? 1 : 0) : 2;
     return juce::jlimit (0, (int) skins().size() - 1, settings().getIntValue (synth ? "skin.synth" : "skin.fx", def));
@@ -1332,7 +1479,7 @@ void DroneEditor::build()
 
     scope = std::make_unique<Scope> (proc, pal);
     root.addAndMakeVisible (*scope);
-    scope->setBounds (geo::get (proc.synth).screen);
+    scope->setBounds (pal.series != 0 ? seriesCentreRect (proc.synth) : geo::get (proc.synth).screen);
 
     struct F { const char* id; const char* label; };
     F left[6], right[6];
@@ -1359,8 +1506,8 @@ void DroneEditor::build()
     for (int i = 0; i < 6; ++i)
     {
         const int row = i / 3, col = i % 3;
-        addKnob (left[i].id, left[i].label, "black", { lay.cols[(size_t) col] - 42, rowY[row], 84, 104 }, pal.silk, true, 54);
-        addKnob (right[i].id, right[i].label, "black", { lay.cols[(size_t) col + 3] - 42, rowY[row], 84, 104 }, pal.silk, true, 54);
+        addKnob (left[i].id, left[i].label, "black", { lay.cols[(size_t) col] - 42, rowY[row], 84, 104 }, pal.series ? pal.paperInk : pal.silk, true, 54);
+        addKnob (right[i].id, right[i].label, "black", { lay.cols[(size_t) col + 3] - 42, rowY[row], 84, 104 }, pal.series ? pal.paperInk : pal.silk, true, 54);
     }
     addKnob ("one", "drONE", "scope", { lay.oneX - 46, 296, 92, 102 }, pal.creamInk, true, 60);
 
@@ -1445,6 +1592,7 @@ void DroneEditor::build()
     root.addAndMakeVisible (*patina);
     patina->setBounds (0, geo::barH, W, H - geo::barH - infoH);
     if (exportMode()) { patina->setVisible (false); cables->setVisible (false); if (keys) keys->setVisible (false); }
+    if (pal.series != 0) { patina->setVisible (false); cables->setVisible (false); }
 
     info = std::make_unique<InfoBar> (proc, pal);
     root.addAndMakeVisible (*info);
@@ -1504,7 +1652,7 @@ juce::Image& DroneEditor::backgroundFor (float scale)
 {
     scale = std::ceil (scale * 4.0f) / 4.0f;     // a few sizes only
     currentSkinIndex() = lnf->pal.skin;
-    auto& shared = textureCache ((juce::String ("s") + juce::String (currentSkinIndex()) + "/") + (proc.synth ? "root/synth/" : "root/fx/") + juce::String (scale, 2));
+    auto& shared = textureCache ((juce::String ("s") + juce::String (lnf->pal.series) + "." + juce::String (currentSkinIndex()) + "/") + (proc.synth ? "root/synth/" : "root/fx/") + juce::String (scale, 2));
     if (shared.isNull())
     {
         shared = juce::Image (juce::Image::RGB, juce::roundToInt ((float) W * scale), juce::roundToInt ((float) H * scale), true);
@@ -1749,8 +1897,9 @@ void DroneEditor::layoutSections()
         }
     }
     const bool full = mask == 0;
-    if (cables) cables->setVisible (full && ! exportMode());
-    if (patina) patina->setVisible (full && ! exportMode());
+    const bool analog = lnf->pal.series == 0;
+    if (cables) cables->setVisible (full && ! exportMode() && analog);
+    if (patina) patina->setVisible (full && ! exportMode() && analog);
 }
 
 //==============================================================================
@@ -1834,6 +1983,20 @@ static void drawBncSocket (juce::Graphics& g, juce::Point<float> c, const juce::
 void DroneEditor::renderBackground (juce::Graphics& g, float scale)
 {
     const auto& P = lnf->pal;
+    if (P.series != 0)
+    {   // Ink / Mythic: the panel art is pre-rendered (tools/design/series_assets.py)
+        const juce::String name = P.series == 1 ? juce::String ("ink_") + (proc.synth ? "synth_" : "fx_") + (P.night ? "night" : "day")
+                                                : juce::String ("myth_") + (proc.synth ? "synth" : "fx");
+        const auto img = seriesImage (name);
+        g.fillAll (P.series == 1 ? juce::Colour (P.night ? 0xff161819 : 0xfff2f2f0) : juce::Colour (0xff3a443e));
+        if (img.isValid())
+        {
+            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+            g.drawImage (img, juce::Rectangle<float> (0.0f, 0.0f, (float) W, (float) H), juce::RectanglePlacement::stretchToFit);
+        }
+        juce::ignoreUnused (scale);
+        return;
+    }
     juce::Random rnd (0x7d0e);
 
     // ---- layer 0: steel chassis (visible in the gaps between the modules) ----
