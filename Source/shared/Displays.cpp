@@ -4,7 +4,12 @@
 
 namespace drone
 {
-static const juce::Colour kGreen { 0xff8dffa8 }, kGreenDim { 0xff2f5a3a }, kAmber { 0xffffb13b };
+// Ink series: the displays print in white (no green / amber phosphor)
+static bool inkDisp() { return inkSeries(); }
+static juce::Colour kGreenC()    { return inkDisp() ? juce::Colour (0xfff1f0ec) : juce::Colour (0xff8dffa8); }
+static juce::Colour kGreenDimC() { return inkDisp() ? juce::Colour (0xff4a4d4b) : juce::Colour (0xff2f5a3a); }
+static juce::Colour kAmberC()    { return inkDisp() ? juce::Colour (0xfff1f0ec) : juce::Colour (0xffffb13b); }
+static juce::Colour dc (juce::Colour c, juce::Colour inkC = juce::Colour (0xfff1f0ec)) { return inkDisp() ? inkC.withAlpha (c.getFloatAlpha()) : c; }
 
 //==============================================================================
 float ParamDisplay::val (const juce::String& id) const
@@ -110,7 +115,7 @@ static juce::String secs (float t) { return t < 0.995f ? juce::String (t * 1000.
 void EnvelopeDisplay::paint (juce::Graphics& gr)
 {
     const auto b = getLocalBounds().toFloat();
-    mat::screenFace (gr, b, kGreenDim.withAlpha (0.55f), 8, 4);
+    mat::screenFace (gr, b, kGreenDimC().withAlpha (0.55f), 8, 4);
     const auto g = geo();
     const float k = val (idC) * 8.0f;
 
@@ -123,13 +128,13 @@ void EnvelopeDisplay::paint (juce::Graphics& gr)
     for (int i = 1; i <= steps; ++i) { const float t = (float) i / steps; p.lineTo (g.xS + (g.xR - g.xS) * t, g.ySus + (g.yBot - g.ySus) * nw::Envelope::shape (t, k)); }
     // filled area (phosphor glow under the line)
     juce::Path fill (p); fill.lineTo (g.xR, g.yBot); fill.closeSubPath();
-    gr.setColour (kGreen.withAlpha (0.07f)); gr.fillPath (fill);
-    mat::trace (gr, p, kGreen, 1.4f);
+    gr.setColour (kGreenC().withAlpha (0.07f)); gr.fillPath (fill);
+    mat::trace (gr, p, kGreenC(), 1.4f);
 
     // stage separators + labels
-    gr.setColour (kGreenDim);
+    gr.setColour (kGreenDimC());
     for (float x : { g.xA, g.xD, g.xS }) for (float y = g.yTop; y < g.yBot; y += 5) gr.fillRect (x, y, 1.0f, 2.0f);
-    gr.setFont (DroneLookAndFeel::mono (9.0f)); gr.setColour (kGreen.withAlpha (0.8f));
+    gr.setFont (DroneLookAndFeel::mono (9.0f)); gr.setColour (kGreenC().withAlpha (0.8f));
     gr.drawText ("A", juce::Rectangle<float> (g.x0, g.yBot + 2, g.xA - g.x0, 10), juce::Justification::centred);
     gr.drawText ("D", juce::Rectangle<float> (g.xA, g.yBot + 2, g.xD - g.xA, 10), juce::Justification::centred);
     gr.drawText ("S", juce::Rectangle<float> (g.xD, g.yBot + 2, g.xS - g.xD, 10), juce::Justification::centred);
@@ -140,14 +145,14 @@ void EnvelopeDisplay::paint (juce::Graphics& gr)
     for (int i = 0; i < 5; ++i)
     {
         const bool hot = i == hover || i == drag;
-        gr.setColour (hot ? juce::Colours::white : kGreen);
+        gr.setColour (hot ? juce::Colours::white : kGreenC());
         if (i == 4) gr.drawEllipse (juce::Rectangle<float> (hot ? 10.0f : 8.0f, hot ? 10.0f : 8.0f).withCentre (pts[i]), 1.2f);
         else gr.fillRect (juce::Rectangle<float> (hot ? 7.0f : 5.0f, hot ? 7.0f : 5.0f).withCentre (pts[i]));
     }
 
     // header / readout
     gr.setFont (DroneLookAndFeel::mono (10.0f));
-    gr.setColour (kGreen);
+    gr.setColour (kGreenC());
     gr.drawText (title, juce::Rectangle<float> (6, 3, 100, 12), juce::Justification::centredLeft);
     const float c = val (idC);
     gr.drawText ("A " + secs (val (idA)) + "  D " + secs (val (idD)) + "  S " + juce::String ((int) std::lround (val (idS) * 100)) + "%  R " + secs (val (idR))
@@ -163,7 +168,7 @@ SpectrumDisplay::SpectrumDisplay (ProcessorBase& p) : ParamDisplay (p, { "thresh
 void SpectrumDisplay::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    mat::screenFace (g, b, juce::Colour (0xff34433a), 6, 5);
+    mat::screenFace (g, b, dc (juce::Colour (0xff34433a), juce::Colour (0xff2a2c2b)), 6, 5);
     proc.copyLevels (lv); proc.copyGateCurve (gate);
     const int n = proc.getFftSize(), half = n / 2 + 1;
     const float binHz = 48000.0f / (float) n;
@@ -185,9 +190,9 @@ void SpectrumDisplay::paint (juce::Graphics& g)
             i == 0 ? gp.startNewSubPath (x, yg) : gp.lineTo (x, yg);
         }
         juce::Path fill (spec); fill.lineTo (plot.getRight(), plot.getBottom()); fill.lineTo (plot.getX(), plot.getBottom()); fill.closeSubPath();
-        g.setColour (juce::Colour (0xff73d2e6).withAlpha (0.10f)); g.fillPath (fill);
-        mat::trace (g, spec, juce::Colour (0xff73d2e6), 1.1f);
-        mat::trace (g, gp, juce::Colour (0xffe9e16b), 1.0f);
+        g.setColour (dc (juce::Colour (0xff73d2e6)).withAlpha (0.10f)); g.fillPath (fill);
+        mat::trace (g, spec, dc (juce::Colour (0xff73d2e6)), 1.1f);
+        mat::trace (g, gp, dc (juce::Colour (0xffe9e16b), juce::Colour (0xffa9aaa6)), 1.0f);
     }
     // threshold line with tilt
     {
@@ -204,7 +209,7 @@ void SpectrumDisplay::paint (juce::Graphics& g)
         g.setColour (juce::Colour (0xffff6a5a)); g.fillPath (dashed);
     }
     g.setFont (DroneLookAndFeel::mono (9.0f));
-    g.setColour (juce::Colour (0xffd8d8d0));
+    g.setColour (dc (juce::Colour (0xffd8d8d0)));
     g.drawText ("SPECTRUM  FFT " + juce::String (n), juce::Rectangle<float> (6, 2, b.getWidth() - 12, 12), juce::Justification::centredLeft);
     g.setColour (juce::Colour (0xffff6a5a)); g.drawText ("THR", juce::Rectangle<float> (6, 2, b.getWidth() - 12, 12), juce::Justification::centredRight);
     g.setColour (juce::Colour (0xff9aa39c));
@@ -247,7 +252,7 @@ void NoteLamps::paint (juce::Graphics& g)
         g.fillEllipse (r.expanded (4.0f));
         g.setColour (juce::Colour (0xff0a0a0a)); g.fillEllipse (r.expanded (1.0f));
         // coloured lens: incandescent behind amber (scale) or red (key) glass
-        const juce::Colour lens = root ? juce::Colour (0xffff3a24) : kAmber;
+        const juce::Colour lens = root ? juce::Colour (0xffff3a24) : kAmberC();
         const float on = in ? (0.35f + 0.65f * juce::jlimit (0.0f, 1.0f, amt * 1.5f + 0.2f)) : 0.0f;
         if (on > 0.0f)
         {
@@ -260,7 +265,7 @@ void NoteLamps::paint (juce::Graphics& g)
         // faceted lens reflection
         g.setColour (juce::Colours::white.withAlpha (0.35f)); g.fillEllipse (juce::Rectangle<float> (r.getWidth() * 0.3f, r.getHeight() * 0.2f).withCentre (r.getCentre().translated (-r.getWidth() * 0.18f, -r.getHeight() * 0.22f)));
         // silkscreen note name
-        g.setColour (juce::Colour (0xffe6dfcc)); g.setFont (DroneLookAndFeel::font (8.5f, true));
+        g.setColour (dc (juce::Colour (0xffe6dfcc))); g.setFont (DroneLookAndFeel::font (8.5f, true));
         const bool black = juce::String (names[(size_t) note]).containsChar ('#');
         g.drawText (names[(size_t) note], juce::Rectangle<float> (24, 10).withCentre ({ r.getCentreX(), black ? r.getY() - 11 : r.getBottom() + 11 }), juce::Justification::centred);
     }
@@ -283,7 +288,7 @@ FormantDisplay::FormantDisplay (ProcessorBase& p) : ParamDisplay (p, { "formant"
 void FormantDisplay::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    mat::screenFace (g, b, kGreenDim.withAlpha (0.55f), 6, 4);
+    mat::screenFace (g, b, kGreenDimC().withAlpha (0.55f), 6, 4);
     const auto plot = b.reduced (6.0f, 0.0f).withTrimmedTop (16.0f).withTrimmedBottom (14.0f);
     static const float F[5][3] { { 730, 1090, 2440 }, { 530, 1840, 2480 }, { 270, 2290, 3010 }, { 570, 840, 2410 }, { 300, 870, 2240 } };
     static const float Bw[3] { 90, 110, 160 }, A[3] { 1.0f, 0.65f, 0.4f };
@@ -307,8 +312,8 @@ void FormantDisplay::paint (juce::Graphics& g)
         const float y = plot.getBottom() - plot.getHeight() * juce::jlimit (0.0f, 1.0f, gain / 2.4f);
         i == 0 ? p.startNewSubPath (xOf (f), y) : p.lineTo (xOf (f), y);
     }
-    mat::trace (g, p, kGreen, 1.3f);
-    g.setColour (kGreen.withAlpha (0.8f));
+    mat::trace (g, p, kGreenC(), 1.3f);
+    g.setColour (kGreenC().withAlpha (0.8f));
     for (int k = 0; k < 3; ++k)
     {
         const float x = xOf (fr[k]);
@@ -318,7 +323,7 @@ void FormantDisplay::paint (juce::Graphics& g)
     }
     static const char* vn[] { "A", "E", "I", "O", "U" };
     juce::String vs = t < 0.05f ? vn[a] : t > 0.95f ? vn[a + 1] : juce::String (vn[a]) + ">" + vn[a + 1];
-    g.setFont (DroneLookAndFeel::mono (10.0f)); g.setColour (kGreen);
+    g.setFont (DroneLookAndFeel::mono (10.0f)); g.setColour (kGreenC());
     g.drawText ("VOWEL " + vs, juce::Rectangle<float> (6, 2, 120, 12), juce::Justification::centredLeft);
     g.drawText ("SHIFT " + juce::String (val ("formant"), 1) + "st", juce::Rectangle<float> (6, 2, b.getWidth() - 12, 12), juce::Justification::centredRight);
     mat::glass (g, b);

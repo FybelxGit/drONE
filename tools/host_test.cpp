@@ -156,7 +156,7 @@ int main (int argc, char** argv)
             std::printf ("  editor: %d x %d, resizable %d\n", ed->getWidth(), ed->getHeight(), (int) ed->isResizable());
             const bool liteEd = ed->getWidth() == 520;
             CHECK (liteEd ? ed->getHeight() == 400
-                          : (ed->getWidth() == 960 && ed->getHeight() == (synth ? 798 : 670)), "unexpected editor size");
+                          : (ed->getWidth() == 960 && ed->getHeight() == (synth ? 798 : (inst->getName().contains ("Ink") ? 682 : 670))), "unexpected editor size");
             ed->setSize (1440, synth ? 1140 : 948);
             CHECK (ed->getWidth() == 1440, "resize failed");
             delete ed;

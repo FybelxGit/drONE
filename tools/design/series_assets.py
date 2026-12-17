@@ -17,6 +17,11 @@ FXG = dict(colL=(364, 58, 562, 336), colR=None, H=670, titles=("PROCESS", None),
            knobs=[(x, y) for x in (411, 505, 599, 692, 786, 880) for y in (134, 254)], one=(188, 341))
 DECK = (24, 414, 912, 230)
 KEYBED = (20, 652, 920, 124)
+# Ink series (since 1.2): two framed columns of 2 x 3 knobs, larger print, shorter deck under a white tab strip
+INK_TEAR = 446
+INK_SYN = dict(colL=(26, 52, 200, 372), colR=(734, 52, 200, 372), H=798, titles=("SOURCE", "TEXTURE"), deck=(26, 510, 908, 146), keybed=(20, 664, 920, 110))
+INK_SYN["tear"] = INK_TEAR
+INK_FX = dict(INK_SYN, H=682, titles=("PROCESS", "TEXTURE"), keybed=None)
 INK_DARK = (22, 24, 25); INK_LIGHT = (232, 230, 226)
 LITE_O = (220, 100)
 
@@ -29,6 +34,7 @@ def cols(G): return [r for r in (G["colL"], G["colR"]) if r]
 
 # ---------------------------------------------------------------- Ink (day / night)
 def ink_pre_for(G, keys):
+    beds = [G.get("deck", DECK)] + ([G.get("keybed") or KEYBED] if keys else [])
     def pre(base):
         paper = 1 - mossmask(base)
         for (x, y, w, h), sd in zip(cols(G), (3, 4)):
@@ -38,7 +44,7 @@ def ink_pre_for(G, keys):
             base = paint(base, a * paper, np.array([60, 58, 54], np.float32))
         base = paint(base, amask(lambda c: [brush_frame(c, *r, k + 1) for k, r in enumerate(cols(G))]) * paper, INK)
         mo = mossmask(base)
-        for rect in ([DECK, KEYBED] if keys else [DECK]):          # sunken beds in the moss, fine light rim
+        for rect in beds:                                            # sunken beds in the moss, fine light rim
             md = amask(lambda c: (rr(c, *rect, 12), c.fill()))
             base = base * (1 - 0.22 * md * mo)[..., None]
             inner = cv2.GaussianBlur(amask(lambda c: (rr(c, *rect, 12), c.set_line_width(10), c.stroke())), (0, 0), 4 * S) * md
@@ -58,8 +64,8 @@ def ink_ui_for(G, night):
 def ink_bg(G, night, keys):
     d_ink.PAPER_SET[:] = [(0.92, 0.92, 0.90, 1), (0.92, 0.92, 0.90, 0.62), (0.10, 0.10, 0.10, 1)] if night else [d_ink.K, d_ink.KD, d_ink.P]
     dk = (INK_DARK, INK_LIGHT) if night else None
-    shapes = [('r',) + DECK] + ([('r',) + KEYBED] if keys else [])
-    return d3_deep.render(dark=dk, seed=12, level=-20, bottom=False, moss_up=(468 - TEAR) / 40.0, pre=ink_pre_for(G, keys), ferns=False, ghost=False, fluff=False, edge_line=False,
+    shapes = [('r',) + G.get("deck", DECK)] + ([('r',) + (G.get("keybed") or KEYBED)] if keys else [])
+    return d3_deep.render(dark=dk, seed=12, level=-20, bottom=False, moss_up=(468 - G.get("tear", TEAR)) / 40.0, pre=ink_pre_for(G, keys), ferns=False, ghost=False, fluff=False, edge_line=False,
                           ui=ink_ui_for(G, night), shapes=shapes)
 
 def ink_lite_bg(night):
@@ -120,8 +126,8 @@ if __name__ == "__main__":
     if "ink" in what:
         for night in (False, True):
             tag = 'night' if night else 'day'
-            save_jpg(ink_bg(SYN, night, True), f"ink_synth_{tag}.jpg")
-            save_jpg(ink_bg(FXG, night, False), f"ink_fx_{tag}.jpg", h=670)
+            save_jpg(ink_bg(INK_SYN, night, True), f"ink_synth_{tag}.jpg")
+            save_jpg(ink_bg(INK_FX, night, False), f"ink_fx_{tag}.jpg", h=682)
     if "inklite" in what:
         for night in (False, True): save_jpg(ink_lite_bg(night), f"ink_lite_{'night' if night else 'day'}.jpg")
     if "myth" in what:

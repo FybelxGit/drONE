@@ -6,6 +6,7 @@
 #include "shared/ProcessorBase.h"
 #include "shared/FileOps.h"
 #include "shared/SeriesArt.h"
+#include "shared/InkPanels.h"
 #include "shared/DroneEditor.h"
 #include <cstdio>
 
@@ -387,6 +388,30 @@ int main (int argc, char** argv)
         check (same == 240 * 180 && differ > 240 * 180 / 20, "ink print: same preset = same print, other preset = other print");
         check (mir && cov > 0.08f && cov < 0.45f, "ink print is mirrored, " + juce::String (cov * 100.0f, 1) + " % ink");
         check (! Sigil (7).path ({ 100, 100 }, 200, 120, 1, 1, 1).isEmpty(), "sigil path");
+        {   // the library computes a preset's DNA without loading it: must match the DNA after loading
+            ProcessorBase pr (true, false, Series::Ink);
+            float worst = 0.0f; juce::String worstName;
+            for (int e : { 7, 30, 120, 300 })
+            {
+                const auto& en = pr.presets.getEntries()[e];
+                const auto pre = presetDNA (pr.apvts, true, pr.presets.factory()[(size_t) en.factoryIndex].values);
+                pr.presets.load (e);
+                const auto now = printDNA (pr.apvts, true);
+                const float d = pre.distance (now);
+                if (d > worst) { worst = d; worstName = en.name; }
+            }
+            {   // the Ink library: families cover every factory preset, likeness of a preset to itself is 100 %
+                InkPresetData dd (pr);
+                int inFamilies = 0;
+                for (auto& f : dd.categories()) inFamilies += dd.count (f);
+                int factory = 0;
+                for (auto& en : pr.presets.getEntries()) if (en.factoryIndex >= 0) ++factory;
+                check (inFamilies == factory && dd.count ("All") == pr.presets.getEntries().size(), "Ink library families hold all " + juce::String (factory) + " factory presets");
+                check (InkPresetData::alike (dd.dna (7), dd.dna (7)) > 0.999f, "a preset is 100 % alike itself");
+            }
+            check (worst < 0.01f, "library DNA = DNA after loading (worst " + juce::String (worst, 3) + " " + worstName + ")");
+            currentSeries() = Series::Analog;
+        }
         for (auto look : { Series::Ink, Series::Mythic })
             for (int kind = 0; kind < 4; ++kind)
             {

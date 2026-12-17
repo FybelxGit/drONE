@@ -237,6 +237,86 @@ juce::Image renderInkPrint (const PrintDNA& p, juce::uint32 seed, int w, int h, 
 }
 
 //==============================================================================
+float drawInkLogo (juce::Graphics& g, juce::Point<float> tl, float h, juce::Colour ink, juce::Colour paper, bool fx)
+{
+    // the blot: a slightly irregular disc, the "eye" off centre towards the upper left
+    const juce::Point<float> c (tl.x + h * 0.5f, tl.y + h * 0.5f);
+    juce::Path blot;
+    const int n = 40;
+    for (int i = 0; i < n; ++i)
+    {
+        const float a = juce::MathConstants<float>::twoPi * (float) i / (float) n;
+        const float r = h * 0.5f * (1.0f + 0.045f * std::sin (a * 3.0f + 1.3f) + 0.025f * std::sin (a * 7.0f + 0.4f));
+        const juce::Point<float> p (c.x + std::sin (a) * r, c.y - std::cos (a) * r);
+        i == 0 ? blot.startNewSubPath (p) : blot.lineTo (p);
+    }
+    blot.closeSubPath();
+    g.setColour (ink); g.fillPath (blot.createPathWithRoundedCorners (h * 0.06f));
+    g.setColour (paper); g.fillEllipse (juce::Rectangle<float> (h * 0.30f, h * 0.30f).withCentre (c.translated (-h * 0.06f, -h * 0.07f)));
+    // the word
+    g.setColour (ink);
+    const auto f = DroneLookAndFeel::font (h * 0.78f, true);
+    g.setFont (f);
+    const float x = tl.x + h * 1.28f;
+    const float w = juce::GlyphArrangement::getStringWidth (f, "drONE");
+    g.drawText ("drONE", juce::Rectangle<float> (x, tl.y - h * 0.1f, w + 4.0f, h * 1.2f), juce::Justification::centredLeft);
+    float end = x + w;
+    if (fx)
+    {
+        const auto tag = juce::Rectangle<float> (end + 6.0f, tl.y + h * 0.18f, h * 0.95f, h * 0.64f);
+        g.drawRoundedRectangle (tag, 2.0f, 1.0f);
+        g.setFont (DroneLookAndFeel::font (h * 0.42f, true));
+        g.drawText ("FX", tag, juce::Justification::centred);
+        end = tag.getRight();
+    }
+    return end - tl.x;
+}
+
+juce::Image shadeInkPrint (const juce::Image& flat, juce::Colour ink)
+{
+    const int w = flat.getWidth(), h = flat.getHeight();
+    if (w < 4 || h < 4) return flat;
+    Buf a (w, h);
+    {
+        juce::Image::BitmapData bd (flat, juce::Image::BitmapData::readOnly);
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) a.at (x, y) = bd.getPixelColour (x, y).getFloatAlpha();
+    }
+    const float k = (float) h / 330.0f;                   // designed for a print about 330 px high
+    const float se = 1.6f * k + 0.6f, sd = 9.0f * k + 2.0f, ss = 5.0f * k + 1.5f;
+    Buf edge = a; blur (edge, se);                         // the rim of the ink film
+    Buf dome = a; blur (dome, sd);                         // the body: thick inside large blots, thin in drops and lines
+    Buf shadow = a; blur (shadow, ss);                     // the shadow on the paper
+    const int sx = juce::roundToInt (3.5f * k), sy = juce::roundToInt (6.0f * k);
+    const float lx = -0.55f, ly = -0.83f;                  // light from the upper left
+    const float ge = se * 1.6f, gd = sd * 1.4f;
+    juce::Image out (juce::Image::ARGB, w, h, true);
+    juce::Image::BitmapData od (out, juce::Image::BitmapData::writeOnly);
+    // dark ink: deep shadows and a lighter sheen; light ink (night): only a soft grey in the shadows
+    const bool light = ink.getPerceivedBrightness() > 0.5f;
+    const auto deep = light ? ink.darker (0.25f) : ink.darker (0.9f), lit = light ? juce::Colours::white : ink.brighter (0.9f).withMultipliedSaturation (0.9f);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+        {
+            const float al = a.at (x, y);
+            const float sh = 0.30f * shadow.get (x - sx, y - sy);
+            if (al <= 0.003f) { od.setPixelColour (x, y, juce::Colours::black.withAlpha (sh)); continue; }
+            // the body, lit from the upper left: lighter on the side towards the light, deeper away from it
+            const float dgx = (dome.get (x + 1, y) - dome.get (x - 1, y)) * gd, dgy = (dome.get (x, y + 1) - dome.get (x, y - 1)) * gd;
+            const float diffuse = juce::jlimit (0.0f, 1.0f, 0.42f - 0.9f * (dgx * lx + dgy * ly) + 0.18f * dome.at (x, y));
+            juce::Colour c = deep.interpolatedWith (ink, juce::jmin (1.0f, diffuse * 1.6f));
+            if (diffuse > 0.62f) c = c.interpolatedWith (lit, (diffuse - 0.62f) * 1.3f);
+            // the rim: a gloss line where it faces the light, a dark lip where it turns away
+            const float egx = (edge.get (x + 1, y) - edge.get (x - 1, y)) * ge, egy = (edge.get (x, y + 1) - edge.get (x, y - 1)) * ge;
+            const float facing = -(egx * lx + egy * ly);
+            const float e = edge.at (x, y), band = juce::jlimit (0.0f, 1.0f, e * (1.0f - e) * 4.0f);
+            if (facing > 0.0f) c = c.interpolatedWith (juce::Colours::white, juce::jmin (0.85f, std::pow (juce::jmin (1.0f, facing), 2.0f) * band * 1.1f));
+            else c = c.interpolatedWith (deep.darker (light ? 0.15f : 0.5f), juce::jmin (0.7f, -facing * band * 0.9f));
+            od.setPixelColour (x, y, c.withAlpha (al + sh * (1.0f - al)));
+        }
+    return out;
+}
+
+//==============================================================================
 // the sigil
 static std::vector<juce::Point<float>> walk (float x, float y, float ang, float sp, int steps, float curl0, float curl1, float wob, float ph)
 {
@@ -380,7 +460,7 @@ void CentreArt::reprint (bool crisp, const Palette& pal)
 {
     const float k = crisp ? 1.5f : 0.55f;   // wet: printed at low resolution = soft, bleeding edges
     printInk = categoryInk (currentCategory(), pal.night);
-    print = renderInkPrint (dna, seed, juce::roundToInt ((float) printSize.getWidth() * k), juce::roundToInt ((float) printSize.getHeight() * k), printInk);
+    print = shadeInkPrint (renderInkPrint (dna, seed, juce::roundToInt ((float) printSize.getWidth() * k), juce::roundToInt ((float) printSize.getHeight() * k), printInk), printInk);
     printedDNA = dna; printCrisp = crisp; needPrint = false;
     lastPrint = juce::Time::getMillisecondCounterHiRes() / 1000.0;
 }

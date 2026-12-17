@@ -60,7 +60,8 @@ set(DRONE_SHARED_SOURCES
     Source/shared/LiteEditor.cpp
     Source/shared/FileOps.cpp
     Source/shared/SeriesAssets.cpp
-    Source/shared/SeriesArt.cpp)
+    Source/shared/SeriesArt.cpp
+    Source/shared/InkPanels.cpp)
 if(MINGW)
     list(APPEND DRONE_SHARED_SOURCES Source/shared/MinGWSupport.cpp)
 endif()

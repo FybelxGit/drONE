@@ -61,6 +61,7 @@ juce::Font DroneLookAndFeel::font (float h, bool bold)
 
 juce::Font DroneLookAndFeel::mono (float h)
 {
+    if (inkSeries()) return font (h, false);   // Ink: one type face for everything
     return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), h, juce::Font::plain));
 }
 
@@ -307,10 +308,9 @@ void DroneLookAndFeel::drawSeriesButton (juce::Graphics& g, juce::Button& b, con
     const bool on = b.getToggleState() && (toggle || style == "tab");
     const float rad = ink1 ? 3.0f : r.getHeight() * 0.5f;
     if (ink1)
-    {
-        if (on) { g.setColour (ink); g.fillRoundedRectangle (r, rad); return; }
-        g.setColour (ink.withAlpha (over ? 0.12f : 0.0f)); g.fillRoundedRectangle (r, rad);
-        g.setColour (ink.withAlpha (over ? 0.7f : 0.38f)); g.drawRoundedRectangle (r, rad, 1.0f);
+    {   // Ink: no frames; a lit key is printed solid, hovering leaves a faint smudge
+        if (on) { g.setColour (ink); g.fillRoundedRectangle (r, 2.0f); return; }
+        if (over) { g.setColour (ink.withAlpha (0.09f)); g.fillRoundedRectangle (r, 2.0f); }
     }
     else
     {
@@ -341,7 +341,7 @@ void DroneLookAndFeel::drawSeriesButtonText (juce::Graphics& g, juce::TextButton
     juce::Colour col = ink;
     if (on && pal.series == 1) col = ink.getPerceivedBrightness() > 0.5f ? juce::Colour (0xff141614) : juce::Colour (0xfff4f3ef);
     if (! b.isEnabled()) col = col.withAlpha (0.35f);
-    g.setColour (col); g.setFont (font (pal.series == 2 ? 9.0f : 8.5f, true));
+    g.setColour (col); g.setFont (font (pal.series == 2 ? 9.0f : 9.5f, true));
     g.drawFittedText (b.getButtonText(), r.translated (0, down ? 1.0f : 0.0f).toNearestInt(), juce::Justification::centred, 1);
 }
 
@@ -545,9 +545,15 @@ void DroneLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int,
     if (pal.series != 0)
     {
         const auto ink = inkFor (cb);
-        if (pal.series == 1) { g.setColour (juce::Colours::black.withAlpha (0.22f)); g.fillRoundedRectangle (r, 3.0f); }
-        else { g.setColour (juce::Colours::white.withAlpha (0.08f)); g.fillRoundedRectangle (r, 4.0f); }
-        g.setColour (ink.withAlpha (pal.series == 1 ? 0.45f : 0.32f)); g.drawRoundedRectangle (r.reduced (0.5f), pal.series == 1 ? 3.0f : 4.0f, 1.0f);
+        if (pal.series == 1)
+        {   // Ink: no box, a printed line under the value
+            g.setColour (ink.withAlpha (0.5f)); g.fillRect (r.getX() + 2.0f, r.getBottom() - 1.5f, r.getWidth() - 4.0f, 1.0f);
+        }
+        else
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.08f)); g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (ink.withAlpha (0.32f)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+        }
         juce::Path arrow;
         const float ax = (float) w - 12.0f, ay = (float) h * 0.5f;
         arrow.addTriangle (ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3);

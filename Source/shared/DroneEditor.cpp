@@ -40,6 +40,21 @@ inline const Layout& get (bool synth)
 /** Ink / Mythic: the centre piece (print or sigil) takes the place of the oscilloscope and its bezel. */
 inline juce::Rectangle<int> seriesCentreRect (bool synth) { return synth ? juce::Rectangle<int> { 318, 44, 324, 252 } : juce::Rectangle<int> { 30, 44, 316, 252 }; }
 
+/** Ink series layout (synth and FX alike): two framed columns of 2 x 3 knobs, the print in between,
+    a shorter page deck under its white tab strip, then the keys (synth). Must match tools/design/series_assets.py. */
+namespace inkgeo
+{
+    constexpr int barH = 52;                 // the preset card reaches a little into the panel
+    constexpr int face = 660;                // bottom of face + deck (the keys start here)
+    constexpr int deckY = 460, deckH = 200;
+    constexpr int cols[4] { 84, 168, 792, 876 };
+    constexpr int rows[3] { 76, 186, 296 };
+    inline juce::Rectangle<int> print()  { return { 240, 46, 480, 330 }; }
+    inline juce::Rectangle<int> one()    { return { 434, 322, 92, 114 }; }
+    inline juce::Rectangle<int> freeze() { return { 304, 380, 64, 40 }; }
+    inline juce::Rectangle<int> hold()   { return { 592, 380, 64, 40 }; }
+}
+
 /** Rendered panel textures shared by all editor instances (message thread only). */
 static juce::Image& textureCache (const juce::String& key)
 {
@@ -186,6 +201,27 @@ void Knob::paint (juce::Graphics& g)
     }
 
     const bool learning = proc.isLearning (paramId);
+    if (lf.pal.series == 1 && knobSize >= 30)
+    {   // Ink: name and current value printed under every knob
+        auto lr = getLocalBounds().removeFromBottom (30);
+        if (kind == "scope")
+        {   // the big knob sits on the print: a small paper label keeps it readable
+            const auto plate = lr.toFloat().withSizeKeepingCentre (64.0f, 28.0f);
+            g.setColour (lf.pal.night ? juce::Colour (0xf0161819) : juce::Colour (0xf0f3f2ee)); g.fillRoundedRectangle (plate, 2.0f);
+        }
+        const bool active = slider.isMouseOverOrDragging();
+        g.setColour (learning && (juce::Time::getMillisecondCounter() / 300) % 2 ? lf.pal.led : ink);
+        g.setFont (DroneLookAndFeel::font (10.0f, true));
+        g.drawFittedText (learning ? juce::String ("LEARN...") : label, lr.removeFromTop (15), juce::Justification::centred, 1);
+        g.setColour (ink.withAlpha (active ? 1.0f : 0.72f)); g.setFont (DroneLookAndFeel::font (9.5f, false));
+        g.drawFittedText (slider.getTextFromValue (slider.getValue()), lr, juce::Justification::centredTop, 1);
+        if (proc.getMappedCC (paramId) >= 0)
+        {
+            g.setColour (ink.withAlpha (0.6f)); g.setFont (DroneLookAndFeel::font (7.5f, true));
+            g.drawText ("M", juce::Rectangle<float> (10, 9).withCentre ({ c.x + r + 8, c.y - r - 2 }), juce::Justification::centred);
+        }
+        return;
+    }
     const bool show = slider.isMouseOverOrDragging() || learning;
     auto txt = learning ? juce::String ("LEARN...") : (slider.isMouseOverOrDragging() ? slider.getTextFromValue (slider.getValue()) : label);
     if (txt.isEmpty()) return;
@@ -574,7 +610,28 @@ PresetBar::PresetBar (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
     locksB.onClick = [this] { diceMenu(); };
     undoB.setTooltip ("Undo"); redoB.setTooltip ("Redo"); copy.setTooltip ("Copy the current state to the other slot");
     locksB.setTooltip ("Lock windows: a locked window keeps its settings when the dice rolls");
-    if (pal.series == 1) libraryB.setVisible (false);   // Ink: the key is the preset's print (drawn by the bar)
+    if (pal.series == 1)
+    {   // Ink: frameless icons; the library key is the preset's print (drawn by the bar)
+        for (auto* b2 : std::initializer_list<juce::Component*> { &libraryB, &undoB, &redoB, &save, &a, &b, &copy, &locksB }) b2->setVisible (false);
+        for (auto* b2 : std::initializer_list<juce::Button*> { &undoI, &redoI, &saveI, &lockI, &copyI, &abB }) { b2->getProperties().set ("style", "small"); addAndMakeVisible (*b2); }
+        undoI.onClick = [this] { proc.undo.undo(); };
+        redoI.onClick = [this] { proc.undo.redo(); };
+        saveI.onClick = [this]
+        {
+            juce::Component::SafePointer<DroneEditor> ed (findParentComponentOfClass<DroneEditor>());
+            fileops::showMenu (proc, saveI, [this] { askSave(); }, [ed] (const juce::String& t, const juce::String& m) { if (ed) ed->setInfo (t, m); });
+        };
+        lockI.onClick = [this] { diceMenu(); };
+        copyI.onClick = [this] { wholeSoundMenu(); };
+        abB.slot = proc.getABSlot();
+        abB.setTooltip ("A/B: click to switch between two versions of the sound. Right click: copy the current one to the other slot");
+        abB.onClick = [this] { proc.switchAB (1 - proc.getABSlot()); abB.slot = proc.getABSlot(); abB.repaint(); };
+        abB.onCopy = [this]
+        {
+            proc.copyABToOther();
+            if (auto* ed = findParentComponentOfClass<DroneEditor>()) ed->setInfo ("A/B", juce::String ("Copied ") + (proc.getABSlot() == 0 ? "A to B." : "B to A."));
+        };
+    }
     proc.presets.addChangeListener (this);
     startTimerHz (20);
 }
@@ -582,7 +639,12 @@ PresetBar::~PresetBar() { proc.presets.removeChangeListener (this); }
 
 void PresetBar::timerCallback()
 {
-    if (++tick % 5 == 0) { undoB.setEnabled (proc.undo.canUndo()); redoB.setEnabled (proc.undo.canRedo()); }
+    if (++tick % 5 == 0)
+    {
+        undoB.setEnabled (proc.undo.canUndo()); redoB.setEnabled (proc.undo.canRedo());
+        undoI.setEnabled (proc.undo.canUndo()); redoI.setEnabled (proc.undo.canRedo());
+        if (abB.slot != proc.getABSlot()) { abB.slot = proc.getABSlot(); abB.repaint(); }
+    }
     if (exportMode()) return;
     // the dust logo breathes with the sound: louder = more dust, and it drifts faster
     const float target = proc.getOutputLevel();
@@ -596,6 +658,7 @@ void PresetBar::timerCallback()
 
 void PresetBar::resized()
 {
+    if (pal.series == 1) { resizedInk(); return; }
     const int y = 8, h = getHeight() - 16;
     undoB.setBounds (176, y, 46, h); redoB.setBounds (224, y, 46, h);
     segArea = { 278, y, 50, h };
@@ -651,9 +714,125 @@ void PresetBar::paint (juce::Graphics& g)
     }
 }
 
+/** Ink: logo, the preset on a raised paper card (category stamp, name, number, drop-down, < >), the library key
+    with the preset's print, then the frameless icons. */
+void PresetBar::resizedInk()
+{
+    card = { 296, 6, 368, 42 };
+    nameArea = { card.getX() + 76, card.getY() + 4, card.getWidth() - 76 - 94, 22 };
+    countArea = { nameArea.getX(), card.getY() + 26, nameArea.getWidth(), 12 };
+    segArea = {};
+    ddArea = { card.getRight() - 88, card.getY(), 36, card.getHeight() };
+    prev.setBounds (card.getRight() - 50, card.getY() + 9, 24, 24);
+    next.setBounds (card.getRight() - 26, card.getY() + 9, 24, 24);
+    libraryB.setBounds (674, 4, 44, 44);
+    int x = 726;
+    for (auto* b2 : std::initializer_list<juce::Component*> { &dice, &lockI, &copyI, &undoI, &redoI })
+    {
+        b2->setBounds (x, 12, 28, 28); x += 28;
+    }
+    abB.setBounds (x + 1, 12, 32, 28); x += 34;
+    stopB.setBounds (x, 12, 28, 28); x += 28;
+    saveI.setBounds (x, 12, 28, 28);
+    locksB.setBounds (lockI.getBounds()); save.setBounds (saveI.getBounds()); copy.setBounds (abB.getBounds());
+}
+
+void PresetBar::ABKey::paintButton (juce::Graphics& g, bool over, bool)
+{
+    const auto* dl = dynamic_cast<const DroneLookAndFeel*> (&getLookAndFeel());
+    const auto ink = dl ? dl->inkFor (*this) : juce::Colours::black;
+    const auto r = getLocalBounds().toFloat();
+    if (over) { g.setColour (ink.withAlpha (0.09f)); g.fillRoundedRectangle (r, 2.0f); }
+    const auto f = DroneLookAndFeel::font (12.0f, true);
+    g.setFont (f);
+    const float wa = juce::GlyphArrangement::getStringWidth (f, "A"), ws = juce::GlyphArrangement::getStringWidth (f, "/");
+    const float x0 = r.getCentreX() - (wa * 2.0f + ws) * 0.5f;
+    g.setColour (ink.withAlpha (slot == 0 ? 1.0f : 0.38f)); g.drawText ("A", juce::Rectangle<float> (x0, r.getY(), wa, r.getHeight()), juce::Justification::centred);
+    g.setColour (ink.withAlpha (0.6f)); g.drawText ("/", juce::Rectangle<float> (x0 + wa, r.getY(), ws, r.getHeight()), juce::Justification::centred);
+    g.setColour (ink.withAlpha (slot == 1 ? 1.0f : 0.38f)); g.drawText ("B", juce::Rectangle<float> (x0 + wa + ws, r.getY(), wa, r.getHeight()), juce::Justification::centred);
+}
+
+void PresetBar::wholeSoundMenu()
+{
+    const auto from = ProcessorBase::settingsWindow (juce::SystemClipboard::getTextFromClipboard());
+    juce::PopupMenu m;
+    m.addItem (1, "Copy the whole sound");
+    m.addItem (2, "Paste the whole sound" + (from == "ALL" ? juce::String() : juce::String ("  (nothing copied yet)")), from == "ALL");
+    juce::Component::SafePointer<PresetBar> me (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&copyI).withParentComponent (findParentComponentOfClass<DroneEditor>()), [me] (int r)
+    {
+        if (me == nullptr || r == 0) return;
+        auto* ed = me->findParentComponentOfClass<DroneEditor>();
+        if (r == 1)
+        {
+            juce::SystemClipboard::copyTextToClipboard (me->proc.copySettings ("ALL", {}));
+            if (ed) ed->setInfo ("Copy / paste", "Whole sound copied. Open another drONE and paste it there.");
+        }
+        else
+        {
+            juce::String w;
+            const int n = me->proc.pasteSettings (juce::SystemClipboard::getTextFromClipboard(), w);
+            if (ed) ed->setInfo ("Copy / paste", n > 0 ? juce::String (n) + " settings pasted." : juce::String ("Nothing to paste: copy a sound in a drONE first."));
+        }
+    });
+}
+
+void PresetBar::paintInk (juce::Graphics& g)
+{
+    const auto& lf = static_cast<DroneLookAndFeel&> (getLookAndFeel());
+    const auto ink = lf.inkFor (*this);
+    const auto paper = pal.night ? juce::Colour (0xff1b1d1c) : juce::Colour (0xfff5f4f0);
+    drawInkLogo (g, { 18.0f, 13.0f }, 24.0f, ink, pal.night ? juce::Colour (0xff161819) : juce::Colour (0xfff2f2f0), ! proc.synth);
+    // the card, lifted off the paper
+    const auto c = card.toFloat();
+    for (int i = 0; i < 4; ++i)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.05f));
+        g.fillRoundedRectangle (c.translated (0.0f, 1.5f + (float) i).expanded ((float) i * 0.8f), 3.0f + (float) i);
+    }
+    g.setColour (paper); g.fillRoundedRectangle (c, 3.0f);
+    g.setColour (ink.withAlpha (0.12f)); g.drawRoundedRectangle (c.reduced (0.5f), 3.0f, 1.0f);
+    // category stamp, solid
+    const auto cat = proc.presets.getCurrentCategory();
+    const auto stamp = juce::Rectangle<float> (c.getX() + 10.0f, c.getCentreY() - 9.0f, 58.0f, 18.0f);
+    g.setColour (categoryInk (cat, pal.night)); g.fillRect (stamp);
+    g.setColour (pal.night ? juce::Colour (0xff141614) : juce::Colour (0xfff5f4f0)); g.setFont (DroneLookAndFeel::font (8.5f, true));
+    g.drawFittedText (cat.toUpperCase(), stamp.reduced (3.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1);
+    // name and number
+    g.setColour (ink); g.setFont (DroneLookAndFeel::font (16.0f, false));
+    g.drawFittedText (proc.presets.getCurrentName(), nameArea, juce::Justification::centred, 1);
+    g.setColour (ink.withAlpha (0.55f)); g.setFont (DroneLookAndFeel::font (8.5f, false));
+    g.drawText (juce::String (proc.presets.getCurrentIndex() + 1) + " / " + juce::String (proc.presets.getEntries().size()), countArea, juce::Justification::centred);
+    // drop-down key, between hairlines
+    g.setColour (ink.withAlpha (0.18f));
+    g.drawVerticalLine (ddArea.getX(), c.getY() + 6.0f, c.getBottom() - 6.0f);
+    g.drawVerticalLine (ddArea.getRight(), c.getY() + 6.0f, c.getBottom() - 6.0f);
+    juce::Path arrow; const float ax = (float) ddArea.getCentreX(), ay = (float) ddArea.getCentreY();
+    arrow.addTriangle (ax - 6.0f, ay - 3.5f, ax + 6.0f, ay - 3.5f, ax, ay + 4.5f);
+    g.setColour (ink.withAlpha (libHover ? 0.9f : 1.0f)); g.fillPath (arrow);
+    // the library key: the preset's print and the word
+    const auto key = proc.presets.getCurrentName() + "|" + cat + (pal.night ? "n" : "d");
+    if (key != libPrintKey || libPrint.isNull())
+    {
+        libPrintKey = key;
+        libPrint = renderInkPrint (printDNA (proc.apvts, proc.synth), printSeed (proc.presets.getCurrentName()), 80, 52, categoryInk (cat, pal.night));
+    }
+    const auto lb = libraryB.getBounds().toFloat();
+    if (libHover) { g.setColour (ink.withAlpha (0.08f)); g.fillRoundedRectangle (lb, 3.0f); }
+    g.setOpacity (1.0f); g.drawImage (libPrint, lb.withHeight (30.0f).reduced (2.0f, 1.0f), juce::RectanglePlacement::centred);
+    g.setColour (ink); g.setFont (DroneLookAndFeel::font (7.5f, true));
+    g.drawText ("LIBRARY", lb.withTrimmedTop (31.0f), juce::Justification::centredTop);
+    const int nl = proc.lockedWindows().size();
+    if (nl > 0)
+    {   // a red dot on the padlock: windows are locked
+        g.setColour (pal.led); g.fillEllipse (juce::Rectangle<float> (6.0f, 6.0f).withCentre (lockI.getBounds().toFloat().getTopRight().translated (-6.0f, 6.0f)));
+    }
+}
+
 /** Ink / Mythic: no bar, the print / glass shows through. Category stamp, name with drop-down arrow, number. */
 void PresetBar::paintSeries (juce::Graphics& g)
 {
+    if (pal.series == 1) { paintInk (g); return; }
     const auto& lf = static_cast<DroneLookAndFeel&> (getLookAndFeel());
     const auto ink = lf.inkFor (*this);
     float one = 0.5f;
@@ -671,7 +850,7 @@ void PresetBar::paintSeries (juce::Graphics& g)
         }
         const auto lb = libraryB.getBounds().toFloat().expanded (4.0f, 0.0f);
         g.setColour (ink.withAlpha (libHover ? 0.7f : 0.35f)); g.drawRoundedRectangle (lb.reduced (0.5f), 3.0f, 1.0f);
-        g.drawImage (libPrint, lb.reduced (2.0f), juce::RectanglePlacement::centred);
+        g.setOpacity (1.0f); g.drawImage (libPrint, lb.reduced (2.0f), juce::RectanglePlacement::centred);
     }
     // preset number
     g.setColour (ink.withAlpha (0.7f)); g.setFont (DroneLookAndFeel::font (12.0f, false));
@@ -701,7 +880,18 @@ void PresetBar::paintSeries (juce::Graphics& g)
 
 void PresetBar::mouseUp (const juce::MouseEvent& e)
 {
-    if (pal.series == 1 && libraryB.getBounds().expanded (4, 0).contains (e.getPosition())) { if (onOpenBrowser) onOpenBrowser(); return; }
+    if (pal.series == 1)
+    {
+        const auto pos = e.getPosition();
+        if (libraryB.getBounds().contains (pos)) { if (onOpenBrowser) onOpenBrowser(); return; }
+        if (card.contains (pos) && ! prev.getBounds().contains (pos) && ! next.getBounds().contains (pos))
+        {
+            if (onOpenDropdown) onOpenDropdown (card.withY (card.getBottom() + 4));
+            return;
+        }
+        if (logoArea().contains (pos) && onHome) onHome();
+        return;
+    }
     if (nameArea.contains (e.getPosition()) || segArea.contains (e.getPosition())) presetMenu();
     else if (logoArea().contains (e.getPosition()) && onHome) onHome();
 }
@@ -710,9 +900,10 @@ void PresetBar::mouseMove (const juce::MouseEvent& e)
 {
     if (pal.series == 1)
     {
-        const bool h = libraryB.getBounds().expanded (4, 0).contains (e.getPosition());
+        const bool h = libraryB.getBounds().contains (e.getPosition());
         if (h != libHover) { libHover = h; repaint(); }
-        if (h) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("Open the preset library (search, tags, favourites)"); return; }
+        if (h) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("Open the preset library: all prints, sorted by name or by likeness"); return; }
+        if (card.contains (e.getPosition())) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("Choose a preset by category"); return; }
     }
     const bool hot = logoArea().contains (e.getPosition()) || nameArea.contains (e.getPosition()) || segArea.contains (e.getPosition());
     setMouseCursor (hot ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
@@ -881,6 +1072,7 @@ Deck::Deck (ProcessorBase& p, const Palette& pl, std::vector<Page> pg) : proc (p
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (4711);
         tab->onClick = [this, i] { show ((int) i); };
+        if (pal.series == 1) tab->getProperties().set ("bed", false);   // Ink: printed on the white strip
         addAndMakeVisible (*tab);
         tabs.push_back (std::move (tab));
 
@@ -965,6 +1157,12 @@ void Deck::show (int idx)
         const auto ids = pageIds (current);
         pageKeys->setWindow (pages[(size_t) current].title, ids);
         pageKeys->setVisible (! ids.isEmpty());
+        if (pal.series == 1)
+        {   // Ink: right after the page's name
+            const auto pl = plate();
+            const float tw = juce::GlyphArrangement::getStringWidth (DroneLookAndFeel::font (12.0f, true), pages[(size_t) current].title);
+            pageKeys->setBounds (juce::roundToInt (pl.getX() + 16.0f + tw + 10.0f), juce::roundToInt (pl.getY()) + 7, 38, 17);
+        }
     }
     for (size_t i = 0; i < built.size(); ++i)
     {
@@ -986,23 +1184,40 @@ void Deck::resized()
         std::vector<juce::TextButton*> rowTabs;
         for (size_t i = 0; i < pages.size(); ++i) if (pages[i].row == row) rowTabs.push_back (tabs[i].get());
         if (rowTabs.empty()) continue;
+        if (pal.series == 1)
+        {   // Ink: words on the paper strip, left aligned, each as wide as its name
+            int x = 14;
+            for (auto* t : rowTabs)
+            {
+                const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (DroneLookAndFeel::font (9.5f, true), t->getButtonText())) + 18;
+                t->setBounds (x, 3 + row * 20, w, 18); x += w + 6;
+            }
+            continue;
+        }
         const int tw = juce::jmin (88, (getWidth() - 60) / (int) rowTabs.size());
         int x = (getWidth() - tw * (int) rowTabs.size()) / 2;
         for (auto* t : rowTabs) { t->setBounds (x + 2, 7 + row * 27, tw - 4, 24); x += tw; }
     }
 
     const auto pl = plate();
+    const bool ink = pal.series == 1;
     if (pageKeys) pageKeys->setBounds (juce::roundToInt (pl.getX()) + 174, juce::roundToInt (pl.getY()) + 8, 38, 17);
+    if (pageKeys && ink)
+    {   // Ink: right after the page's name
+        const float tw = juce::GlyphArrangement::getStringWidth (DroneLookAndFeel::font (12.0f, true), pages[(size_t) current].title);
+        pageKeys->setBounds (juce::roundToInt (pl.getX() + 16.0f + tw + 10.0f), juce::roundToInt (pl.getY()) + 7, 38, 17);
+    }
     for (size_t i = 0; i < built.size(); ++i)
     {
         auto& B = built[i]; auto& P = pages[i];
         B.cache = {};
-        if (B.custom) { B.custom->setBounds (pl.toNearestInt().withTrimmedTop (30).reduced (14, 4)); }
+        if (B.custom) { B.custom->setBounds (pl.toNearestInt().withTrimmedTop (ink ? 26 : 30).reduced (14, 4)); }
         float cx = pl.getX() + 18.0f;
         if (B.display)
         {
             const bool flat = P.display == Lamps || P.display == Meter;
-            B.displayBounds = juce::Rectangle<float> (cx, pl.getY() + (flat ? 30.0f : 36.0f), (float) P.displayW, pl.getHeight() - (flat ? 38.0f : 50.0f)).toNearestInt();
+            B.displayBounds = ink ? juce::Rectangle<float> (cx, pl.getY() + 30.0f, (float) P.displayW, pl.getHeight() - 38.0f).toNearestInt()
+                                  : juce::Rectangle<float> (cx, pl.getY() + (flat ? 30.0f : 36.0f), (float) P.displayW, pl.getHeight() - (flat ? 38.0f : 50.0f)).toNearestInt();
             B.display->setBounds (B.displayBounds);
             cx += (float) P.displayW + 26.0f;
         }
@@ -1014,14 +1229,14 @@ void Deck::resized()
         const float cw = juce::jmin (86.0f, avail / (float) juce::jmax (1, (int) B.knobs.size()));
         const float total = cw * (float) B.knobs.size() + extrasW;
         float kx = cx + juce::jmax (0.0f, (pl.getRight() - 14.0f - cx - total) * 0.5f);
-        const float ky = pl.getY() + 44.0f;
-        for (auto& k : B.knobs) { k->setBounds (juce::Rectangle<float> (kx, ky, cw, 92.0f).toNearestInt()); kx += cw; }
+        const float ky = pl.getY() + (ink ? 22.0f : 44.0f);
+        for (auto& k : B.knobs) { k->setBounds (juce::Rectangle<float> (kx, ky, cw, ink ? 104.0f : 92.0f).toNearestInt()); kx += cw; }
         // extras: columns of up to three items (combo boxes with labels, keys)
         int item = 0;
         auto place = [&] (juce::Component& c, bool combo)
         {
             const int col = item / perCol, rowI = item % perCol;
-            const float x = kx + (float) col * 126.0f, y = pl.getY() + 34.0f + (float) rowI * 40.0f;
+            const float x = kx + (float) col * 126.0f, y = pl.getY() + (ink ? 24.0f : 34.0f) + (float) rowI * (ink ? 38.0f : 40.0f);
             if (combo) c.setBounds (juce::Rectangle<float> (x + 6, y + 14, 112, 22).toNearestInt());
             else c.setBounds (juce::Rectangle<float> (x + 18, y, 86, 38).toNearestInt());
             ++item;
@@ -1064,8 +1279,31 @@ void Deck::renderPage (juce::Graphics& g, int idx, float scale)
 
 void Deck::paint (juce::Graphics& g)
 {
+    if (pal.series == 1)
+    {   // Ink: a strip of paper with the page names, under it the page in the moss bed
+        const auto pl = plate();
+        auto& B = built[(size_t) current]; auto& P = pages[(size_t) current];
+        const auto strip = juce::Rectangle<float> (0.0f, 0.0f, (float) getWidth(), (float) this->strip() - 2.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.28f)); g.fillRect (strip.translated (0.0f, 2.0f));
+        g.setColour (pal.night ? juce::Colour (0xff262827) : juce::Colour (0xfff1f0ec)); g.fillRect (strip);
+        g.setColour (juce::Colours::black.withAlpha (0.06f)); g.drawHorizontalLine ((int) strip.getCentreY(), 10.0f, strip.getRight() - 10.0f);
+        const auto ink = pal.bedInk;
+        g.setColour (ink); g.setFont (DroneLookAndFeel::font (12.0f, true));
+        g.drawText (P.title, juce::Rectangle<float> (pl.getX() + 16.0f, pl.getY() + 6.0f, 160.0f, 18.0f), juce::Justification::centredLeft);
+        if (B.display)
+        {
+            const auto w = B.displayBounds.toFloat().expanded (4.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (w, 5.0f);
+            g.setColour (ink.withAlpha (0.25f)); g.drawRoundedRectangle (w, 5.0f, 0.8f);
+        }
+        g.setFont (DroneLookAndFeel::font (9.0f, true));
+        g.setColour (ink.withAlpha (0.85f));
+        for (size_t i = 0; i < B.combos.size(); ++i)
+            g.drawText (B.comboLabels[i], B.combos[i]->getBounds().translated (0, -14).withHeight (13), juce::Justification::centredLeft);
+        return;
+    }
     if (pal.series != 0)
-    {   // Ink / Mythic: the bed (or frosted glass) is part of the background; only the page's print
+    {   // Mythic: the frosted glass is part of the background; only the page's print
         const auto pl = plate();
         auto& B = built[(size_t) current]; auto& P = pages[(size_t) current];
         const auto ink = pal.bedInk;
@@ -1433,7 +1671,8 @@ int DroneEditor::skinSetting (bool synth)
 }
 
 DroneEditor::DroneEditor (ProcessorBase& p)
-    : AudioProcessorEditor (&p), H ((p.synth ? faceH + keysH : faceH) + infoH), proc (p)
+    : AudioProcessorEditor (&p),
+      H (p.series == Series::Ink ? (p.synth ? 798 : inkgeo::face + infoH) : (p.synth ? faceH + keysH : faceH) + infoH), proc (p)
 {
     addAndMakeVisible (root);
     root.setBounds (0, 0, W, H);
@@ -1457,6 +1696,7 @@ void DroneEditor::build()
 {
     // tear down (skin switch rebuilds everything with the new palette)
     root.removeAllChildren();
+    inkDrop.reset(); inkLib.reset();
     browser.reset(); info.reset(); patina.reset(); cables.reset(); modWheel.reset(); pitchWheel.reset(); keys.reset();
     deck.reset(); holdBtn.reset(); freezeBtn.reset(); faceKnobs.clear(); scope.reset(); bar.reset();
     setLookAndFeel (nullptr);
@@ -1468,7 +1708,7 @@ void DroneEditor::build()
 
     bar = std::make_unique<PresetBar> (proc, pal);
     root.addAndMakeVisible (*bar);
-    bar->setBounds (0, 0, W, geo::barH);
+    bar->setBounds (0, 0, W, pal.series == 1 ? inkgeo::barH : geo::barH);
     bar->onOpenBrowser = [this] { browser->refresh(); browser->setVisible (true); browser->toFront (false); };
     bar->onHome = [this]
     {   // the start page: library closed, first page of the deck
@@ -1479,7 +1719,7 @@ void DroneEditor::build()
 
     scope = std::make_unique<Scope> (proc, pal);
     root.addAndMakeVisible (*scope);
-    scope->setBounds (pal.series != 0 ? seriesCentreRect (proc.synth) : geo::get (proc.synth).screen);
+    scope->setBounds (pal.series == 1 ? inkgeo::print() : (pal.series != 0 ? seriesCentreRect (proc.synth) : geo::get (proc.synth).screen));
 
     struct F { const char* id; const char* label; };
     F left[6], right[6];
@@ -1499,23 +1739,29 @@ void DroneEditor::build()
     for (int i = 0; i < 6; ++i)
     {
         if (juce::String (left[i].id) != "out") faceWindowIds[proc.synth ? "SOURCE" : "PROCESSOR"].add (left[i].id);
-        if (juce::String (right[i].id) != "out") faceWindowIds[proc.synth ? "TEXTURE" : "PROCESSOR"].add (right[i].id);
+        if (juce::String (right[i].id) != "out") faceWindowIds[proc.synth || pal.series == 1 ? "TEXTURE" : "PROCESSOR"].add (right[i].id);
     }
     const auto& lay = geo::get (proc.synth);
     const int rowY[2] { 92, 212 };
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 6 && pal.series == 1; ++i)
+    {   // Ink: two columns, three rows in each frame
+        const int row = i / 2, col = i % 2;
+        addKnob (left[i].id, left[i].label, "black", { inkgeo::cols[col] - 42, inkgeo::rows[row], 84, 106 }, pal.paperInk, true, 54);
+        addKnob (right[i].id, right[i].label, "black", { inkgeo::cols[col + 2] - 42, inkgeo::rows[row], 84, 106 }, pal.paperInk, true, 54);
+    }
+    for (int i = 0; i < 6 && pal.series != 1; ++i)
     {
         const int row = i / 3, col = i % 3;
         addKnob (left[i].id, left[i].label, "black", { lay.cols[(size_t) col] - 42, rowY[row], 84, 104 }, pal.series ? pal.paperInk : pal.silk, true, 54);
         addKnob (right[i].id, right[i].label, "black", { lay.cols[(size_t) col + 3] - 42, rowY[row], 84, 104 }, pal.series ? pal.paperInk : pal.silk, true, 54);
     }
-    addKnob ("one", "drONE", "scope", { lay.oneX - 46, 296, 92, 102 }, pal.creamInk, true, 60);
+    addKnob ("one", "drONE", "scope", pal.series == 1 ? inkgeo::one() : juce::Rectangle<int> { lay.oneX - 46, 296, 92, 102 }, pal.creamInk, true, 60);
 
     freezeBtn = std::make_unique<LedButton> (proc.apvts, "freeze", "RUN/STOP", "scope");
     holdBtn = std::make_unique<LedButton> (proc.apvts, "infinite", "HOLD", "scope");
     root.addAndMakeVisible (*freezeBtn); root.addAndMakeVisible (*holdBtn);
-    freezeBtn->setBounds (lay.freezeB);
-    holdBtn->setBounds (lay.holdB);
+    freezeBtn->setBounds (pal.series == 1 ? inkgeo::freeze() : lay.freezeB);
+    holdBtn->setBounds (pal.series == 1 ? inkgeo::hold() : lay.holdB);
 
     using D = Deck::Display;
     std::vector<Deck::Page> pages;
@@ -1568,18 +1814,20 @@ void DroneEditor::build()
 
     deck = std::make_unique<Deck> (proc, pal, std::move (pages));
     root.addAndMakeVisible (*deck);
-    deck->setBounds (geo::cheek, geo::deckY, W - 2 * geo::cheek, faceH - geo::deckY);
+    if (pal.series == 1) deck->setBounds (geo::cheek, inkgeo::deckY, W - 2 * geo::cheek, inkgeo::deckH);
+    else deck->setBounds (geo::cheek, geo::deckY, W - 2 * geo::cheek, faceH - geo::deckY);
 
     if (proc.synth)
     {
         keys = std::make_unique<Keys> (proc.keyboardState, pal);
         root.addAndMakeVisible (*keys);
-        keys->setBounds (112, faceH + 20, W - 112 - geo::cheek - 2, keysH - 22);
+        const int kTop = pal.series == 1 ? inkgeo::face + 8 : faceH + 20;
+        keys->setBounds (112, kTop, W - 112 - geo::cheek - 2, H - infoH - kTop - 2);
         pitchWheel = std::make_unique<Wheel> (proc.uiPitch, true, "PITCH", pal);
         modWheel   = std::make_unique<Wheel> (proc.uiMod, false, "MOD", pal);
         root.addAndMakeVisible (*pitchWheel); root.addAndMakeVisible (*modWheel);
-        pitchWheel->setBounds (28, faceH + 22, 38, keysH - 28);
-        modWheel->setBounds (68, faceH + 22, 38, keysH - 28);
+        pitchWheel->setBounds (28, kTop + 2, 38, H - infoH - kTop - 8);
+        modWheel->setBounds (68, kTop + 2, 38, H - infoH - kTop - 8);
     }
 
     cables = std::make_unique<Cables> (pal, proc.synth);
@@ -1608,6 +1856,24 @@ void DroneEditor::build()
     root.addChildComponent (*browser);
     browser->setBounds (geo::cheek, geo::barH, W - 2 * geo::cheek, H - geo::barH - infoH);
     browser->onClose = [this] { browser->setVisible (false); };
+    if (pal.series == 1)
+    {   // Ink: the drop-down and the library of prints replace the classic library
+        inkLib = std::make_unique<InkLibrary> (proc, pal);
+        root.addChildComponent (*inkLib);
+        inkLib->setBounds (geo::cheek, inkgeo::barH, W - 2 * geo::cheek, inkgeo::deckY - inkgeo::barH + 4);
+        inkLib->onClose = [this] { inkLib->setVisible (false); };
+        inkDrop = std::make_unique<InkDropdown> (proc, pal);
+        root.addChildComponent (*inkDrop);
+        inkDrop->setBounds (0, 0, W, H);
+        auto openLib = [this]
+        {
+            if (inkDrop) inkDrop->setVisible (false);
+            inkLib->refresh(); inkLib->setVisible (true); inkLib->toFront (true);
+        };
+        inkDrop->onOpenLibrary = openLib;
+        bar->onOpenBrowser = openLib;
+        bar->onOpenDropdown = [this] (juce::Rectangle<int> r) { if (inkLib) inkLib->setVisible (false); inkDrop->open (r); };
+    }
     buildSections();
     layoutSections();
 }
@@ -1732,7 +1998,15 @@ void DroneEditor::buildSections()
     sections.clear(); rails.clear();
     struct Def { int row; juce::Rectangle<int> r; const char* name; juce::Point<int> fold; };
     std::vector<Def> defs;
-    if (proc.synth)
+    if (lnf->pal.series == 1)
+    {   // Ink: frames 26..226 / 734..934; the lock + copy keys sit inside the frame's upper right corner
+        defs = { { 0, { 20, 40, 214, 420 }, proc.synth ? "SOURCE" : "PROCESSOR", { 194, 23 } },
+                 { 0, { 234, 40, 492, 420 }, "SCOPE",   { 0, 0 } },
+                 { 0, { 726, 40, 214, 420 }, "TEXTURE", { 196, 23 } },
+                 { 1, { 20, 460, 920, 200 }, "PAGES",   { 20, 28 } } };
+        if (proc.synth) defs.push_back ({ 2, { 20, 660, 920, 116 }, "KEYBOARD", { 56, 1 } });
+    }
+    else if (proc.synth)
         defs = { { 0, { 20, 40, 298, 362 }, "SOURCE",    { 252, 17 } },
                  { 0, { 318, 40, 325, 362 }, "SCOPE",    { 216, 11 } },
                  { 0, { 643, 40, 297, 362 }, "TEXTURE",  { 252, 17 } },
@@ -1755,7 +2029,7 @@ void DroneEditor::buildSections()
     }
     for (auto* c : kids)
     {
-        if (c == bar.get() || c == info.get() || c == browser.get() || c == patina.get() || c == cables.get()) continue;
+        if (c == bar.get() || c == info.get() || c == browser.get() || c == patina.get() || c == cables.get() || c == inkLib.get() || c == inkDrop.get()) continue;
         const auto centre = c->getBounds().getCentre();
         for (auto& sec : sections)
             if (sec->design.contains (centre))
@@ -1790,6 +2064,8 @@ void DroneEditor::buildSections()
     if (patina) patina->toFront (false);
     if (info) info->toFront (false);
     if (browser) browser->toFront (false);
+    if (inkLib) inkLib->toFront (false);
+    if (inkDrop) inkDrop->toFront (false);
 }
 
 void DroneEditor::toggleSection (int index)

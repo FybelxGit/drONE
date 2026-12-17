@@ -191,7 +191,12 @@ void LiteEditor::paintSeries (juce::Graphics& g)
 {
     const auto& P = lnf->pal;
     const auto ink = lnf->inkFor (content);
-    art->paint (g, { (float) W * 0.5f - 150.0f, 8.0f, 300.0f, 84.0f }, P);
+    if (P.series == 1)
+    {   // Ink: the logo top left, the print beside it
+        drawInkLogo (g, { 16.0f, 14.0f }, 18.0f, ink, P.night ? juce::Colour (0xff161819) : juce::Colour (0xfff2f2f0), ! proc.synth);
+        art->paint (g, { (float) W * 0.5f - 120.0f, 8.0f, 240.0f, 84.0f }, P);
+    }
+    else art->paint (g, { (float) W * 0.5f - 150.0f, 8.0f, 300.0f, 84.0f }, P);
     // the character
     const auto n = nameBox.toFloat();
     const int i = proc.liteProgram.load();
@@ -208,6 +213,14 @@ void LiteEditor::paintSeries (juce::Graphics& g)
     g.drawText ("RAW", juce::Rectangle<float> (70, 18).withCentre ({ kCentre.x + std::sin (kStart) * rr - 14, kCentre.y - std::cos (kStart) * rr + 10 }), juce::Justification::centred);
     g.drawText ("DRONE", juce::Rectangle<float> (70, 18).withCentre ({ kCentre.x + std::sin (kEnd) * rr + 14, kCentre.y - std::cos (kEnd) * rr + 10 }), juce::Justification::centred);
     g.setFont (DroneLookAndFeel::font (P.series == 2 ? 17.0f : 15.0f, true));
+    if (P.series == 1)
+    {   // Ink: the value under the knob, then the name
+        g.setFont (DroneLookAndFeel::font (10.5f, false)); g.setColour (ink.withAlpha (0.75f));
+        g.drawText (knob.getTextFromValue (knob.getValue()), juce::Rectangle<float> (200, 14).withCentre ({ kCentre.x, kCentre.y + kSize * 0.5f + 30 }), juce::Justification::centred);
+        g.setFont (DroneLookAndFeel::font (14.0f, true)); g.setColour (ink);
+        g.drawText (productName (proc.series, proc.synth, true), juce::Rectangle<float> (260, 20).withCentre ({ kCentre.x, kCentre.y + kSize * 0.5f + 50 }), juce::Justification::centred);
+        return;
+    }
     g.drawText (productName (proc.series, proc.synth, true), juce::Rectangle<float> (260, 22).withCentre ({ kCentre.x, kCentre.y + kSize * 0.5f + 52 }), juce::Justification::centred);
 }
 } // namespace drone

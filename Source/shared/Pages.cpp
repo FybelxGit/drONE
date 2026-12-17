@@ -295,8 +295,8 @@ void KeyPage::paint (juce::Graphics& g)
 {
     const auto b = screen.toFloat();
     mat::bezel (g, b, "KEY DETECTOR");
-    mat::screenFace (g, b, juce::Colour (0xff3a3426), 8, 4);
-    const juce::Colour amber (0xffffb347);
+    mat::screenFace (g, b, inkSeries() ? juce::Colour (0xff2a2c2b) : juce::Colour (0xff3a3426), 8, 4);
+    const juce::Colour amber (inkSeries() ? 0xfff1f0ec : 0xffffb347);   // Ink: white print
     auto& kd = proc.keyDetector();
     const int key = kd.resultKey.load();
     const bool on = kd.isActive();
@@ -397,8 +397,8 @@ void SampleDisplay::mouseUp (const juce::MouseEvent& e)
 void SampleDisplay::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    mat::screenFace (g, b, juce::Colour (0xff3a3426), 8, 4);
-    const juce::Colour amber (0xffffb347);
+    mat::screenFace (g, b, inkSeries() ? juce::Colour (0xff2a2c2b) : juce::Colour (0xff3a3426), 8, 4);
+    const juce::Colour amber (inkSeries() ? 0xfff1f0ec : 0xffffb347);   // Ink: white print
     const auto& ov = proc.getSampleOverview();
     const auto plot = b.reduced (6.0f, 0.0f).withTrimmedTop (18.0f).withTrimmedBottom (14.0f);
     if (! ov.empty())
@@ -677,7 +677,7 @@ void PresetBrowser::paint (juce::Graphics& g)
     mat::bezel (g, scr, "PRESET LIBRARY");
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1c1408), scr.getCentreX(), scr.getCentreY(), juce::Colour (0xff070503), scr.getRight(), scr.getBottom(), true));
     g.fillRect (scr);
-    const juce::Colour amber (0xffffb347);
+    const juce::Colour amber (inkSeries() ? 0xfff1f0ec : 0xffffb347);   // Ink: white print
     g.setFont (DroneLookAndFeel::mono (12.0f));
     g.setColour (amber.withAlpha (0.7f));
     g.drawText ("CATEGORY", filterRects.empty() ? juce::Rectangle<int>() : filterRects[0].translated (0, -22), juce::Justification::centredLeft);
@@ -725,7 +725,7 @@ void PresetBrowser::paintListBoxItem (int row, juce::Graphics& g, int w, int h, 
                     d = presetDNA (proc.apvts, proc.synth, proc.presets.factory()[(size_t) en.factoryIndex].values);
                 th = renderInkPrint (d, printSeed (en.name), 60, 36, categoryInk (en.category, pal.night));
             }
-            g.drawImage (th, juce::Rectangle<float> ((float) x, 1.0f, 30.0f, (float) h - 2.0f), juce::RectanglePlacement::centred);
+            g.setOpacity (1.0f); g.drawImage (th, juce::Rectangle<float> ((float) x, 1.0f, 30.0f, (float) h - 2.0f), juce::RectanglePlacement::centred);
             x += 38;
         }
         g.setColour (fg); g.setFont (DroneLookAndFeel::font (12.5f, selected));
@@ -736,7 +736,7 @@ void PresetBrowser::paintListBoxItem (int row, juce::Graphics& g, int w, int h, 
         g.drawText (tagsFor (e).joinIntoString ("  ").toLowerCase(), 400, 0, w - 404, h, juce::Justification::centredLeft);
         return;
     }
-    const juce::Colour amber (0xffffb347);
+    const juce::Colour amber (inkSeries() ? 0xfff1f0ec : 0xffffb347);   // Ink: white print
     if (selected) { g.setColour (amber.withAlpha (0.18f)); g.fillRect (0, 0, w, h); }
     const bool fav = favs.contains (favKey (e));
     g.setFont (DroneLookAndFeel::mono (13.0f));

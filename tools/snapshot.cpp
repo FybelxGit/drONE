@@ -153,6 +153,11 @@ int main (int argc, char** argv)
             const juce::String t (look.tag);
             shoot (true, 7, dir.getChildFile ("series_" + t + "_synth.png"), {}, lfoOnCutoff);
             shoot (true, 7, dir.getChildFile ("series_" + t + "_library.png"), {}, {}, [] (drone::ProcessorBase&, drone::DroneEditor& e) { e.openBrowser(); });
+            if (look.s == drone::Series::Ink)
+                shoot (true, 7, dir.getChildFile ("series_" + t + "_dropdown.png"), {}, {}, [] (drone::ProcessorBase&, drone::DroneEditor& e) { e.openDropdown(); });
+            if (std::getenv ("PAGES"))
+                for (auto pg : { "SUB/NOISE", "SAMPLE", "AMP ENV", "ARP/VOICE", "HARMONY", "FORMANT", "PITCHMAP", "SPECTRAL", "SPACE", "TAPE", "KEY", "LFO", "MATRIX", "MACROS" })
+                    shoot (true, 7, dir.getChildFile ("series_" + t + "_page_" + juce::String (pg).removeCharacters ("/ ") + ".png"), pg, {}, {}, false, { 0, 455, 960, 210 });
             if (std::getenv ("SYNTHONLY")) continue;
             shoot (false, 2, dir.getChildFile ("series_" + t + "_fx.png"));
             for (int synth = 1; synth >= 0; --synth)

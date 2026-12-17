@@ -6,6 +6,7 @@
 #include "Pages.h"
 #include "IconButton.h"
 #include "SeriesArt.h"
+#include "InkPanels.h"
 
 namespace drone
 {
@@ -103,7 +104,11 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     std::function<void()> onOpenBrowser, onHome;
+    std::function<void (juce::Rectangle<int>)> onOpenDropdown;   // Ink: category overview below the preset card
 private:
+    void paintInk (juce::Graphics&);
+    void resizedInk();
+    void wholeSoundMenu();
     void changeListenerCallback (juce::ChangeBroadcaster*) override { repaint(); }
     void timerCallback() override;
     void askSave();
@@ -117,6 +122,20 @@ private:
     IconButton libraryB { IconButton::Kind::Library, "Library", "Open the preset library (search, tags, favourites)" },
                stopB { IconButton::Kind::Stop, "Stop", "Stop all sound now: cuts the long drone tails (before you pick the next preset)" },
                dice { IconButton::Kind::Dice, "Dice", "Roll the dice: randomise all unlocked sections" };
+    // Ink: frameless icons instead of the text keys
+    IconButton undoI { IconButton::Kind::Undo, "Undo", "Undo" }, redoI { IconButton::Kind::Redo, "Redo", "Redo" },
+               saveI { IconButton::Kind::Save, "Save", "Save the preset (also export, import, render to WAV)" },
+               lockI { IconButton::Kind::Lock, "Locks", "Lock windows: a locked window keeps its settings when the dice rolls" },
+               copyI { IconButton::Kind::Copy, "Copy", "Copy or paste the whole sound, also into another drONE" };
+    struct ABKey : public juce::Button
+    {
+        ABKey() : juce::Button ("A/B") { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+        void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { if (onCopy) onCopy(); return; } juce::Button::mouseDown (e); }
+        std::function<void()> onCopy;
+        int slot = 0;
+    } abB;
+    juce::Rectangle<int> card, ddArea, countArea;
     juce::Rectangle<int> nameArea, segArea;
     juce::Image libPrint; juce::String libPrintKey; bool libHover = false;   // Ink: the library key shows the current preset's print
     int tick = 0;
@@ -170,7 +189,13 @@ public:
     static constexpr int stripH = 64;
 
 private:
-    juce::Rectangle<float> plate() const { return { 10.0f, (float) stripH + 8.0f, (float) getWidth() - 20.0f, (float) getHeight() - (float) stripH - 16.0f }; }
+    /** Ink: the page keys sit on a white strip of paper, 44 px; the page itself is shorter */
+    int strip() const { return pal.series == 1 ? 44 : stripH; }
+    juce::Rectangle<float> plate() const
+    {
+        if (pal.series == 1) return { 6.0f, (float) strip() + 6.0f, (float) getWidth() - 12.0f, (float) getHeight() - (float) strip() - 10.0f };
+        return { 10.0f, (float) stripH + 8.0f, (float) getWidth() - 20.0f, (float) getHeight() - (float) stripH - 16.0f };
+    }
     void renderPage (juce::Graphics&, int idx, float scale);
     struct Built
     {
@@ -256,6 +281,7 @@ public:
     /** every window with settings (modules on the panel and deck pages): name + parameter ids */
     std::vector<std::pair<juce::String, juce::StringArray>> windowList() const;
     void openBrowser() { if (bar && bar->onOpenBrowser) bar->onOpenBrowser(); }
+    void openDropdown() { if (bar && bar->onOpenDropdown) bar->onOpenDropdown ({ 296, 52, 368, 42 }); }   // Ink: the category overview
     void closeBrowser() { if (browser) browser->setVisible (false); }
     /** fold modules by bit mask (same as clicking their "-" keys) */
     void setFoldMask (int mask) { proc.apvts.state.setProperty ("uiCollapsed", mask, nullptr); layoutSections(); root.repaint(); }
@@ -324,6 +350,8 @@ private:
     std::unique_ptr<Wheel> pitchWheel, modWheel;
     std::unique_ptr<Patina> patina;
     std::unique_ptr<InfoBar> info;
+    std::unique_ptr<InkDropdown> inkDrop;   // Ink: category overview below the preset card
+    std::unique_ptr<InkLibrary> inkLib;     // Ink: the library of prints
     std::unique_ptr<PresetBrowser> browser;
     juce::TooltipWindow tooltips { this, 600 };
 

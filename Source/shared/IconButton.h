@@ -16,7 +16,7 @@ namespace drone
 class IconButton : public juce::Button, private juce::Timer
 {
 public:
-    enum class Kind { Stop, Library, Dice, Fold, Lock, Copy };
+    enum class Kind { Stop, Library, Dice, Fold, Lock, Copy, Undo, Redo, Save };
 
     IconButton (Kind k, const juce::String& name, const juce::String& tip) : juce::Button (name), kind (k)
     {
@@ -111,6 +111,37 @@ public:
             case Kind::Dice:
                 drawDie (g, c, s * 0.66f, col);
                 break;
+            case Kind::Undo:
+            case Kind::Redo:
+            {   // a curved arrow turning back (undo) or forward (redo)
+                const float r = s * 0.24f, sx = kind == Kind::Undo ? 1.0f : -1.0f;
+                const float a0 = -juce::MathConstants<float>::halfPi * 0.6f, a1 = juce::MathConstants<float>::pi * 1.15f;
+                juce::Path arc;
+                arc.addCentredArc (c.x, c.y + s * 0.03f, r, r, 0.0f, sx > 0 ? a0 : -a0, sx > 0 ? a1 : -a1, true);
+                g.strokePath (arc, juce::PathStrokeType (juce::jmax (1.4f, s * 0.075f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                // arrow head at the start of the arc, pointing back
+                const float ax = c.x + std::sin (sx > 0 ? a0 : -a0) * r, ay = c.y + s * 0.03f - std::cos (sx > 0 ? a0 : -a0) * r;
+                const float hs = s * 0.13f;
+                juce::Path head;
+                head.addTriangle (ax - sx * hs * 1.3f, ay, ax + sx * hs * 0.4f, ay - hs * 1.1f, ax + sx * hs * 0.4f, ay + hs * 1.1f);
+                g.fillPath (head);
+                break;
+            }
+            case Kind::Save:
+            {   // arrow down into a tray
+                const float w = s * 0.44f, lw = juce::jmax (1.4f, s * 0.075f);
+                g.drawLine (c.x, c.y - s * 0.26f, c.x, c.y + s * 0.06f, lw);
+                juce::Path head;
+                head.addTriangle (c.x - s * 0.14f, c.y + s * 0.0f, c.x + s * 0.14f, c.y + s * 0.0f, c.x, c.y + s * 0.15f);
+                g.fillPath (head);
+                juce::Path tray;
+                tray.startNewSubPath (c.x - w * 0.5f, c.y + s * 0.10f);
+                tray.lineTo (c.x - w * 0.5f, c.y + s * 0.24f);
+                tray.lineTo (c.x + w * 0.5f, c.y + s * 0.24f);
+                tray.lineTo (c.x + w * 0.5f, c.y + s * 0.10f);
+                g.strokePath (tray, juce::PathStrokeType (lw, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+                break;
+            }
         }
     }
 

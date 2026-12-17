@@ -31,6 +31,12 @@ juce::Colour categoryInk (const juce::String& category, bool night);
 /** The mirrored print as an ARGB image (w x h) in the given ink. */
 juce::Image renderInkPrint (const PrintDNA&, juce::uint32 seed, int w, int h, juce::Colour ink);
 
+/** Ink series logo: a round ink blot with a light eye, then "drONE" (and "FX"). Returns the width used. */
+float drawInkLogo (juce::Graphics&, juce::Point<float> topLeft, float height, juce::Colour ink, juce::Colour paper, bool fx);
+
+/** The print with depth: a soft shadow on the paper, darker rims, a glossy wet highlight (Ink series). */
+juce::Image shadeInkPrint (const juce::Image& flat, juce::Colour ink);
+
 /** Symmetric moth / antler shaped sigil. */
 class Sigil
 {
