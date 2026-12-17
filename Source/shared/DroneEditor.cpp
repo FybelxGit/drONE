@@ -1113,7 +1113,7 @@ Deck::Deck (ProcessorBase& p, const Palette& pl, std::vector<Page> pg) : proc (p
     pageKeys = std::make_unique<WindowKeys> (p);
     addAndMakeVisible (*pageKeys);
     setOpaque (pal.series == 0);
-    if (pal.series != 0) getProperties().set ("bed", true);   // Ink: the deck lies in the dark moss bed
+    if (pal.series == 2) getProperties().set ("bed", true);   // Mythic: frosted glass (Ink: a light paper panel on the glitched grass)
     tabs[0]->setToggleState (true, juce::dontSendNotification);
     show (0);
 }
@@ -1286,11 +1286,15 @@ void Deck::paint (juce::Graphics& g)
     {   // Ink: a strip of paper with the page names, under it the page in the moss bed
         const auto pl = plate();
         auto& B = built[(size_t) current]; auto& P = pages[(size_t) current];
-        const auto strip = juce::Rectangle<float> (0.0f, 0.0f, (float) getWidth(), (float) this->strip() - 2.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.28f)); g.fillRect (strip.translated (0.0f, 2.0f));
-        g.setColour (pal.night ? juce::Colour (0xff262827) : juce::Colour (0xfff1f0ec)); g.fillRect (strip);
+        // the strip is only as wide as the page names, the glitched grass shows left and right of it
+        juce::Rectangle<int> names;
+        for (auto& t : tabs) names = names.isEmpty() ? t->getBounds() : names.getUnion (t->getBounds());
+        const auto strip = names.toFloat().expanded (18.0f, 0.0f).withY (0.0f).withHeight ((float) this->strip() - 2.0f);
+        g.setColour (juce::Colours::black.withAlpha (pal.night ? 0.5f : 0.16f)); g.fillRect (strip.translated (0.0f, 2.0f));
+        g.setColour (pal.night ? juce::Colour (0xff262827) : juce::Colour (0xfffbfaf7)); g.fillRect (strip);
+        g.setColour (pal.paperInk.withAlpha (0.22f)); g.drawRect (strip, 0.8f);
         g.setColour (juce::Colours::black.withAlpha (0.06f)); g.drawHorizontalLine ((int) strip.getCentreY(), 10.0f, strip.getRight() - 10.0f);
-        const auto ink = pal.bedInk;
+        const auto ink = pal.paperInk;
         g.setColour (ink); g.setFont (DroneLookAndFeel::font (12.0f, true));
         g.drawText (P.title, juce::Rectangle<float> (pl.getX() + 16.0f, pl.getY() + 6.0f, 160.0f, 18.0f), juce::Justification::centredLeft);
         if (B.display)
@@ -1548,7 +1552,7 @@ void Wheel::paint (juce::Graphics& g)
             g.fillRect (band);
         }
     }
-    g.setColour (pal.silk); g.setFont (DroneLookAndFeel::font (9.0f, true));
+    g.setColour (pal.series == 1 ? pal.paperInk : pal.silk); g.setFont (DroneLookAndFeel::font (9.0f, true));
     g.drawText (label, lab, juce::Justification::centred);
 }
 

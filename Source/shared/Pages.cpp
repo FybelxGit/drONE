@@ -786,7 +786,7 @@ InfoBar::InfoBar (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
     skin.setButtonText (juce::String ("SKIN: ") + juce::String (skins()[(size_t) pal.skin].name).toUpperCase());
     skin.getProperties().set ("style", "small");
     skin.setTooltip ("Choose the colour scheme of the panel");
-    if (pal.series != 0) getProperties().set ("bed", true);   // the info line lies on the moss / the glass
+    if (pal.series == 2) getProperties().set ("bed", true);   // Mythic: the info line lies on the glass (Ink: on the white field)
     if (pal.series == 1)
     {   // Ink: one key flips between day (white paper) and night (black paper)
         skin.setButtonText (pal.night ? "DAY" : "NIGHT");
@@ -822,13 +822,18 @@ void InfoBar::resized()
 
 void InfoBar::paint (juce::Graphics& g)
 {
-    const juce::Colour ink = pal.series != 0 ? pal.bedInk : pal.barInk, inkDim = pal.series != 0 ? pal.bedInk.withAlpha (0.65f) : pal.barInkDim;
+    const juce::Colour ink = pal.series == 1 ? pal.paperInk : (pal.series != 0 ? pal.bedInk : pal.barInk);
+    const juce::Colour inkDim = pal.series != 0 ? ink.withAlpha (0.65f) : pal.barInkDim;
     if (pal.series == 0)
     {
         g.setColour (pal.bar); g.fillAll();
         g.setColour (juce::Colour (0xff000000)); g.drawHorizontalLine (0, 0, (float) getWidth());
     }
-    else if (pal.series == 1) { g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillAll(); }
+    else if (pal.series == 1)
+    {   // Ink: a thin paper band over the glitched grass
+        g.setColour ((pal.night ? juce::Colour (0xff161817) : juce::Colour (0xfff7f6f2)).withAlpha (0.88f)); g.fillAll();
+        g.setColour (pal.paperInk.withAlpha (0.18f)); g.drawHorizontalLine (0, 0.0f, (float) getWidth());
+    }
     g.setFont (DroneLookAndFeel::font (9.5f, true)); g.setColour (ink);
     const int tw = (int) juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), infoTitle.toUpperCase()) + 10;
     g.drawText (infoTitle.toUpperCase(), 10, 0, tw, getHeight(), juce::Justification::centredLeft);

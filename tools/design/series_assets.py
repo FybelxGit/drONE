@@ -33,8 +33,8 @@ def save_jpg(img, name, h=None, q=88):
 def cols(G): return [r for r in (G["colL"], G["colR"]) if r]
 
 # ---------------------------------------------------------------- Ink (day / night)
-def ink_pre_for(G, keys):
-    beds = [G.get("deck", DECK)] + ([G.get("keybed") or KEYBED] if keys else [])
+def ink_pre_for(G, keys, with_beds=True):
+    beds = ([G.get("deck", DECK)] + ([G.get("keybed") or KEYBED] if keys else [])) if with_beds else []
     def pre(base):
         paper = 1 - mossmask(base)
         for (x, y, w, h), sd in zip(cols(G), (3, 4)):
@@ -68,10 +68,60 @@ def ink_bg(G, night, keys):
     return d3_deep.render(dark=dk, seed=12, level=-20, bottom=False, moss_up=(468 - G.get("tear", TEAR)) / 40.0, pre=ink_pre_for(G, keys), ferns=False, ghost=False, fluff=False, edge_line=False,
                           ui=ink_ui_for(G, night), shapes=shapes)
 
+def glitch_lower(img, night, keep_clear, panels, shadows=()):
+    """Ink (since 1.2): the moss under the torn paper becomes glitched grass on white (black at night) paper.
+    panels: logical rects laid over the field as quiet paper panels (the page deck)."""
+    import glitch_grass
+    mm = mossmask(img.astype(np.float32))
+    rows = np.arange(H, dtype=np.float32)[:, None]
+    # the torn edge, column by column: first moss row below the panel
+    start = int(380 * S)
+    mo = (mm[start:] > 0.5)
+    first = np.where(mo.any(axis=0), mo.argmax(axis=0) + start, H).astype(np.float32)
+    first = cv2.GaussianBlur(first[None, :], (0, 0), 1.0)[0] - 4 * S       # include the dark fringe of the moss
+    region = np.clip(rows - first[None, :] + 0.5, 0, 1)
+    # the dark hairs of the moss that reach above the edge go too
+    lum = img.astype(np.float32).mean(axis=2)
+    band = ((rows > first[None, :] - 14 * S) & (rows <= first[None, :])).astype(np.float32)
+    hair = np.clip((150 - lum) / 30, 0, 1) if not night else np.clip((lum - 70) / 30, 0, 1)
+    region = np.maximum(region, cv2.GaussianBlur(band * hair, (0, 0), 0.8))
+    fld = glitch_grass.field(top=float(first.min() / S) - 4, night=night, keep_clear=keep_clear)
+    out = img.astype(np.float32) * (1 - region[..., None]) + fld * region[..., None]
+    # the torn paper lies on the field: a soft shadow under its edge, a light paper lip
+    below = np.clip(rows - first[None, :], 0, None)
+    out *= (1 - (0.22 if not night else 0.5) * np.exp(-below / (5 * S)) * region)[..., None]
+    lip = np.clip(1 - np.abs(rows - first[None, :] + 1.5) / (1.5 * S), 0, 1)
+    out += (np.float32(236 if not night else 60) - out) * (0.6 * lip)[..., None]
+    ground = np.float32(22 if night else 246)
+    for (x, y, w, h) in panels:                                       # quiet paper panels for the controls
+        sh = amask(lambda c: (rr(c, x, y + 4, w, h, 10), c.fill()))
+        sh = cv2.GaussianBlur(sh, (0, 0), 7 * S)
+        out *= (1 - (0.18 if not night else 0.5) * sh)[..., None]
+        m = amask(lambda c: (rr(c, x, y, w, h, 10), c.fill()))
+        out = out * (1 - 0.72 * m[..., None]) + ground * 0.72 * m[..., None]
+        rim = amask(lambda c: (rr(c, x, y, w, h, 10), c.set_line_width(0.8), c.stroke()))
+        out += (np.float32(200 if night else 40) - out) * (0.25 * rim)[..., None]
+    for (x, y, w, h) in shadows:                                      # contact shadow under the keys
+        sh = amask(lambda c: (c.rectangle(x, y + h - 6, w, 10), c.fill()))
+        out *= (1 - 0.35 * cv2.GaussianBlur(sh, (0, 0), 4 * S))[..., None]
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+def ink_glitch_bg(G, night, keys):
+    d_ink.PAPER_SET[:] = [(0.92, 0.92, 0.90, 1), (0.92, 0.92, 0.90, 0.62), (0.10, 0.10, 0.10, 1)] if night else [d_ink.K, d_ink.KD, d_ink.P]
+    dk = (INK_DARK, INK_LIGHT) if night else None
+    img = d3_deep.render(dark=dk, seed=12, level=-20, bottom=False, moss_up=(468 - G.get("tear", TEAR)) / 40.0, pre=ink_pre_for(G, keys, False), ferns=False,
+                         ghost=False, fluff=False, edge_line=False, ui=ink_ui_for(G, night), shapes=[])
+    deck = G.get("deck", DECK)
+    kb = G.get("keybed") or KEYBED
+    clear = [deck] + ([kb] if keys else [])
+    return glitch_lower(img, night, clear, [deck], [(112, 668, 826, 102)] if keys else [])
+
 def ink_lite_bg(night):
     dk = (INK_DARK, INK_LIGHT) if night else None
+    d_ink.PAPER_SET[:] = [(0.92, 0.92, 0.90, 1), (0.92, 0.92, 0.90, 0.62), (0.10, 0.10, 0.10, 1)] if night else [d_ink.K, d_ink.KD, d_ink.P]
     img = d3_deep.render(dark=dk, seed=12, level=-20, bottom=False, moss_up=(468 - 484) / 40.0, pre=None, ferns=False, ghost=False, fluff=False, edge_line=False, ui=lambda c: None,
                          shapes=[])
+    img = glitch_lower(img, night, [], [])
     x0, y0 = LITE_O
     return img[int(y0 * S):int((y0 + 400) * S), int(x0 * S):int((x0 + 520) * S)].copy()
 
@@ -126,8 +176,8 @@ if __name__ == "__main__":
     if "ink" in what:
         for night in (False, True):
             tag = 'night' if night else 'day'
-            save_jpg(ink_bg(INK_SYN, night, True), f"ink_synth_{tag}.jpg")
-            save_jpg(ink_bg(INK_FX, night, False), f"ink_fx_{tag}.jpg", h=682)
+            save_jpg(ink_glitch_bg(INK_SYN, night, True), f"ink_synth_{tag}.jpg")
+            save_jpg(ink_glitch_bg(INK_FX, night, False), f"ink_fx_{tag}.jpg", h=682)
     if "inklite" in what:
         for night in (False, True): save_jpg(ink_lite_bg(night), f"ink_lite_{'night' if night else 'day'}.jpg")
     if "myth" in what:

@@ -32,11 +32,12 @@ def paper(night):
     p = img[int(30 * S):int(420 * S), int(20 * S):int(940 * S)]           # paper only
     return cv2.resize(p, (CW, CH), interpolation=cv2.INTER_CUBIC).astype(np.float32)
 
-def moss():
-    img = d3_deep.render(dark=None, seed=5, level=-20, bottom=False, moss_up=(468 - 60) / 40.0, pre=None, ferns=False,
-                         ghost=False, fluff=False, edge_line=False, ui=lambda c: None, shapes=[])
+def moss(night=False):
+    """the glitched grass of the lower half of the plug-ins (white paper; black at night)"""
+    import glitch_grass
     S = common.S
-    m = img[int(140 * S):int(790 * S), :]
+    f = glitch_grass.field(top=0.0, night=night, seed=9)
+    m = f[int(420 * S):int(800 * S), :]
     return cv2.resize(m, (CW, int(CW * m.shape[0] / m.shape[1])), interpolation=cv2.INTER_CUBIC).astype(np.float32)
 
 def shade(alpha, ink, light):
@@ -169,14 +170,15 @@ def main(shots, out):
     alpha = ink_print((0.62, 0.62, 0.55, 0.45, 0.75), 4242, pw, ph)
     put_ink(canvas, alpha, SEAM - pw // 2, 110, (44, 28, 18), (232, 230, 226), seam)
     # moss along the bottom, under a torn paper edge
-    ms = moss()
+    ms = moss(False)
+    msn = moss(True)
     edge_y = 1990 + (smooth_noise(CW, 60, 11, 3) - 0.5) * 34
     ys = np.arange(CH, dtype=np.float32)[:, None]
     mm = np.clip(ys - edge_y[None, :] + 0.5, 0, 1)
     msh = np.exp(-np.clip(ys - edge_y[None, :], 0, None) / 14) * mm
-    mossimg = ms[:CH - 1900][None] if False else ms[ms.shape[0] - (CH - 1900):]
-    m_full = np.zeros_like(canvas); m_full[1900:] = mossimg
-    canvas = canvas * (1 - mm[..., None]) + m_full * (1 - 0.45 * msh[..., None]) * mm[..., None]
+    m_full = np.zeros_like(canvas)
+    m_full[1900:] = ms[:CH - 1900] * (1 - on_night[1900:, :, None]) + msn[:CH - 1900] * on_night[1900:, :, None]
+    canvas = canvas * (1 - mm[..., None]) + m_full * (1 - 0.25 * msh[..., None]) * mm[..., None]
     lip = np.clip(1 - np.abs(ys - edge_y[None, :] + 2) / 2.5, 0, 1)
     canvas = canvas + (np.array([230, 230, 226], np.float32) - canvas) * (0.7 * lip)[..., None]
     # the plug-ins: day on the white paper, night on the black paper, the Lite versions meeting at the tear
