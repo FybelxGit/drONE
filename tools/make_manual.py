@@ -115,7 +115,10 @@ s += [P("drONE besteht aus zwei Plug-ins mit derselben Klangmaschine. <b>drONE</
         "und einem Sample-Oszillator. <b>drONE FX</b> ist ein Effekt für die Mixer-Spur: Er nimmt jedes Eingangssignal auf "
         "und verwandelt es in eine Klangfläche.")]
 s += [P("In beiden läuft das Signal durch dieselbe Kette: Granular-Engine, Spektral-Stufe (Formant, "
-        "Spectral Gate, Freeze), Tape-Echo, Raum (Hall, Plate, Room, Cathedral), Tape-Stufe, Pitchmap und Ausgang.")]
+        "Spectral Gate, Freeze), Tape-Echo, Raum (Hall, Plate, Room, Cathedral), Tape-Stufe, Pitchmap und Ausgang. "
+        "Danach folgt ein fester Limiter: Kein Klang verlässt das Plugin lauter als -1 dBFS, egal wie die Regler stehen. "
+        "Er schaut 1,5 ms voraus, regelt also weich und ohne Übersteuern. Solange er eingreift, leuchtet unten in der "
+        "Info-Leiste die Lampe <b>LIMIT</b>; leuchtet sie dauernd, lohnt es sich, OUTPUT etwas zurückzunehmen.")]
 s += [table([
     ("Formate", "VST3 und CLAP (Windows, macOS, Linux), Audio Unit (macOS), Standalone"),
     ("Fenster", "drONE 960 x 798 Pixel, drONE FX 960 x 670 Pixel; frei skalierbar von 70 bis 200 Prozent (Ecke unten rechts ziehen)"),

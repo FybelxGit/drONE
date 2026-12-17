@@ -722,7 +722,7 @@ void InfoBar::resized()
     r.removeFromRight (6);
     quality.setBounds (r.removeFromRight (74));
     r.removeFromRight (6);
-    cpuArea = r.removeFromRight (proc.synth ? 190 : 70);
+    cpuArea = r.removeFromRight (proc.synth ? 246 : 126);
 }
 
 void InfoBar::paint (juce::Graphics& g)
@@ -743,6 +743,12 @@ void InfoBar::paint (juce::Graphics& g)
         const int v = proc.getActiveVoices();
         for (int i = 0; i < 8; ++i) DroneLookAndFeel::drawLed (g, { (float) c.getX() + 4.0f + (float) i * 10.0f, (float) c.getCentreY() }, 4.5f, i < v, pal);
         c.removeFromLeft (86);
+    }
+    {   // output limiter lamp (fixed -1 dBFS ceiling); lit while it is reducing the level
+        g.setFont (DroneLookAndFeel::font (8.5f, true)); g.setColour (pal.barInkDim);
+        auto lc = c.removeFromLeft (56);
+        g.drawText ("LIMIT", lc.removeFromLeft (34), juce::Justification::centredRight);
+        DroneLookAndFeel::drawLed (g, { (float) lc.getX() + 9.0f, (float) lc.getCentreY() }, 4.5f, limiting, pal);
     }
     g.setFont (DroneLookAndFeel::font (8.5f, true)); g.setColour (pal.barInkDim);
     g.drawText ("CPU " + juce::String (juce::roundToInt (proc.getCpuLoad())) + "%", c, juce::Justification::centredRight);

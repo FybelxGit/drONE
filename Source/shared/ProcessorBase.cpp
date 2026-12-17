@@ -259,8 +259,9 @@ void ProcessorBase::prepareToPlay (double sr, int block)
     engine.prepare (sr, juce::jmax (maxBlock, 128));
     synthEngine.prepare (sr);
     arp.reset();
+    limiter.prepare (sr);
     const int lat = engine.getLatencySamples();
-    setLatencySamples (lat); reportedLatency = lat;
+    setLatencySamples (lat + limiter.getLatencySamples()); reportedLatency = lat;
     dryL.assign ((size_t) juce::jmax (maxBlock, 128), 0.0f); dryR = dryL; monoScratch = dryL;
     // two FFT stages can add latency (spectral + pitchmap at the end), each up to 3/4 of the largest FFT
     const size_t maxLat = (size_t) (2 * nw::SpectralProcessor::MaxN * 3 / 4);
@@ -504,11 +505,14 @@ void ProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
                 r[i] = nw::DroneEngine::softClip (r[i] * w + xr * d);
             }
         }
+        // output limiter: nothing leaves the plug-in above the fixed ceiling (after dry/wet, so the dry path is caught too)
+        limiter.process (l, r, n);
         // the key detector listens to what comes OUT (detune, octaves, harmony, pitch shift, sample root and
         // pitchmap all included), not to the keys pressed: that is the key the sound is really in
         if (keyDet.isActive()) keyDet.push (l, r, n);
     }
     if (synth) activeVoices.store (synthEngine.activeVoices());
+    limiterGain.store (std::min (limiterGain.load(), limiter.takeMinGain()));
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, total);
 
     if (const int lat = engine.getLatencySamples(); lat != reportedLatency)
@@ -516,7 +520,7 @@ void ProcessorBase::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         reportedLatency = lat;
         delayLen = juce::jmin ((size_t) lat, delayL.size()); delayPos = 0;
         std::fill (delayL.begin(), delayL.end(), 0.0f); std::fill (delayR.begin(), delayR.end(), 0.0f);
-        setLatencySamples (lat);
+        setLatencySamples (lat + limiter.getLatencySamples());   // the dry path only follows the engine
     }
     if (const juce::SpinLock::ScopedTryLockType lock (gateLock); lock.isLocked())
     {

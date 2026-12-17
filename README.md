@@ -81,9 +81,9 @@ Die Latenz ist 0,75 × FFT-Größe und wird bei jedem Wechsel an den Host gemeld
 
 ## Klangkette
 
-`Quelle → Capture/Freeze → Granular + Harmonizer → Formant + Spectral Gate → Tape-Echo → Shimmer-Raum → Tape/Lo-Fi → Pitchmap → HPF/LPF → Output`
+`Quelle → Capture/Freeze → Granular + Harmonizer → Formant + Spectral Gate → Tape-Echo → Shimmer-Raum → Tape/Lo-Fi → Pitchmap → HPF/LPF → Output → Limiter (-1 dBFS)`
 
-Die Pitchmap sitzt bewusst am Ende: Echo-Wow, Raum-Modulation und Tape-Flutter liegen davor, die eingestellte Tonart wird also exakt erreicht.
+Die Pitchmap sitzt bewusst am Ende: Echo-Wow, Raum-Modulation und Tape-Flutter liegen davor, die eingestellte Tonart wird also exakt erreicht. Ganz am Schluss sitzt ein fester Limiter (Look-ahead 1,5 ms): Kein Sample verlässt das Plugin lauter als -1 dBFS, auch nicht bei voll aufgedrehtem OUTPUT oder mit dem Dry-Signal von drONE FX. Die Lampe LIMIT in der Info-Leiste leuchtet, solange er eingreift.
 
 - **drONE**: Fenster 960×798 px mit spielbarer Klaviatur (C2–C7, Anschlagstärke je nach Klickhöhe auf der Taste) und Pitch-/Mod-Wheel. Vom Host gespielte Noten leuchten auf der Klaviatur. 8 Stimmen, 2 morphende Oszillatoren (Sine → Tri → Saw → Square) mit bis zu 7-fachem Unison, Sub, Noise, Analog-Drift, Filter mit Env/LFO, ADSR. Pitchbend ±2 Halbtöne, Mod-Wheel öffnet Filter und Textur, Sustain-Pedal.
 - **drONE FX**: Fenster 960×670 px, dieselbe Texturkette für beliebiges Audio, mit latenzkompensiertem Dry/Wet.

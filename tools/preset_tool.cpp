@@ -2,6 +2,7 @@
 //  - renders every factory preset (synth: held chord, FX: pluck input)
 //  - checks for NaN/Inf, measures RMS/peak, suggests "out" trim for ≈ -18 dBFS RMS
 //  - optional: writes a WAV per preset (pass a directory as argv[1])
+#include "dsp/Limiter.h"
 #include "shared/ParamDefs.h"
 #include "shared/FactoryPresets.h"
 #include <chrono>
@@ -26,7 +27,7 @@ static void writeWav (const std::string& path, const std::vector<float>& L, cons
     std::fclose (f);
 }
 
-struct Result { double rmsDb, peak; long bad; double cpu; double inDb; };
+struct Result { double rmsDb, peak; long bad; double cpu; double inDb; float limDb; };
 
 static Result run (const PresetDef& pr, bool synth, const char* wavDir, float outOverride, bool useOverride)
 {
@@ -38,6 +39,7 @@ static Result run (const PresetDef& pr, bool synth, const char* wavDir, float ou
 
     const int sr = 48000, block = 256, secs = 10;
     nw::DroneEngine eng; eng.prepare (sr, block);
+    nw::Limiter lim; lim.prepare (sr);   // the plug-ins' output limiter (fixed ceiling)
     nw::DroneSynth syn; syn.prepare (sr);
     nw::DroneParams dp; nw::SynthParams sp;
     readParams (get, synth, dp, &sp);
@@ -46,6 +48,7 @@ static Result run (const PresetDef& pr, bool synth, const char* wavDir, float ou
     std::vector<float> delayL ((size_t) eng.getLatencySamples(), 0.0f), delayR = delayL; size_t dpos = 0;
     nw::Rng rng; float ph = 0, env = 0, f = 220; long t = 0;
     double ss = 0, peak = 0, best = 0, inSS = 0, inBest = 0; long cnt = 0, bad = 0;
+    float minLim = 1.0f;
     const float notes[] = { 220.f, 261.6f, 329.6f, 392.f, 440.f };
     if (synth) { syn.noteOn (48, 0.8f); syn.noteOn (55, 0.8f); syn.noteOn (63, 0.8f); }
 
@@ -84,6 +87,8 @@ static Result run (const PresetDef& pr, bool synth, const char* wavDir, float ou
                 R[(size_t) i] = nw::DroneEngine::softClip (R[(size_t) i] * w + xr * d);
             }
         }
+        lim.process (L.data(), R.data(), block);
+        minLim = std::min (minLim, lim.takeMinGain());
         for (int i = 0; i < block; ++i)
         {
             for (float v : { L[(size_t) i], R[(size_t) i] })
@@ -98,7 +103,8 @@ static Result run (const PresetDef& pr, bool synth, const char* wavDir, float ou
     }
     const double cpu = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / secs;
     if (wavDir) writeWav (std::string (wavDir) + "/" + (synth ? "synth_" : "fx_") + pr.name + ".wav", oL, oR, sr);
-    return { 10.0 * std::log10 (best + 1e-12), peak, bad, cpu, 10.0 * std::log10 (inBest + 1e-12) };
+    if (peak > (double) nw::Limiter::ceiling() + 1.0e-6) ++bad;   // nothing may pass the output ceiling
+    return { 10.0 * std::log10 (best + 1e-12), peak, bad, cpu, 10.0 * std::log10 (inBest + 1e-12), 20.0f * std::log10 (minLim) };
 }
 
 int main (int argc, char** argv)
@@ -127,8 +133,8 @@ int main (int argc, char** argv)
             }
             const Result r = run (pr, synth, wavDir, out, false);           // as stored
             totalBad += a.bad + r.bad;
-            std::printf ("%-20s %-9s raw %6.1f dB | stored %6.1f dB peak %.2f | suggest out %+5.1f | NaN %ld | %.0f%% RT\n",
-                         pr.name, pr.category, a.rmsDb, r.rmsDb, r.peak, trim, a.bad + r.bad, r.cpu * 100.0);
+            std::printf ("%-20s %-9s raw %6.1f dB | stored %6.1f dB peak %.2f lim %5.1f dB | suggest out %+5.1f | NaN/over %ld | %.0f%% RT\n",
+                         pr.name, pr.category, a.rmsDb, r.rmsDb, r.peak, r.limDb, trim, a.bad + r.bad, r.cpu * 100.0);
         }
     }
     return totalBad == 0 ? 0 : 1;

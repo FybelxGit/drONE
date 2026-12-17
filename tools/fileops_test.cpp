@@ -1,6 +1,7 @@
 // Tests preset sharing (export, import, packs, wrong-plugin protection) and the WAV render, without a UI.
 // usage: drone_fileops_test <work dir>
 #include "dsp/KeyDetector.h"
+#include "dsp/Limiter.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "shared/ProcessorBase.h"
 #include "shared/FileOps.h"
@@ -248,8 +249,45 @@ int main (int argc, char** argv)
             f.processBlock (buf, midi);
             for (int k = 0; k < 512; ++k) finite &= std::isfinite (buf.getSample (0, k));
         }
-        check (f.getLatencySamples() == 6144 && finite, "drONE FX latency with 4096 FFT + Pitchmap: " + juce::String (f.getLatencySamples()) + " samples (2 x 3072)");
+        const int limLat = (int) std::lround (48000.0 * 0.0015);
+        check (f.getLatencySamples() == 6144 + limLat && finite, "drONE FX latency with 4096 FFT + Pitchmap: " + juce::String (f.getLatencySamples()) + " samples (2 x 3072 + limiter " + juce::String (limLat) + ")");
         f.releaseResources();
+    }
+
+    // ---- output limiter: nothing above the fixed ceiling, quiet audio passes untouched
+    {
+        const float ceil = nw::Limiter::ceiling();
+        nw::Limiter lim; lim.prepare (48000.0);
+        const int la = lim.getLatencySamples();
+        juce::Random rnd (7);
+        std::vector<float> inL (48000 * 4), inR (inL.size());
+        for (size_t i = 0; i < inL.size(); ++i)
+        {   // quiet tone, then bursts up to +18 dBFS with single-sample spikes
+            const float loud = (i > 48000 && i < 96000) || (i > 130000 && i < 140000) ? 8.0f : 0.3f;
+            inL[i] = loud * std::sin ((float) i * 0.031f) + (loud > 1.0f && rnd.nextInt (500) == 0 ? (rnd.nextFloat() * 16.0f - 8.0f) : 0.0f);
+            inR[i] = 0.5f * inL[i] + 0.3f * std::sin ((float) i * 0.017f);
+        }
+        auto L = inL, R = inR;
+        for (size_t o = 0; o < L.size(); o += 128) lim.process (L.data() + o, R.data() + o, (int) std::min<size_t> (128, L.size() - o));
+        float pk = 0; for (size_t i = 0; i < L.size(); ++i) pk = std::max ({ pk, std::abs (L[i]), std::abs (R[i]) });
+        float diff = 0;   // first quiet second (before any spike can be in the look-ahead) passes unchanged, delayed
+        for (int i = la; i < 40000; ++i) diff = std::max (diff, std::abs (L[(size_t) i] - inL[(size_t) (i - la)]));
+        check (pk <= ceil + 1.0e-7f, "limiter: +18 dBFS bursts and spikes -> peak " + juce::String (juce::Decibels::gainToDecibels (pk), 2) + " dBFS (ceiling -1)");
+
+        // whole plug-in: loudest settings, several notes, output gain up
+        ProcessorBase s (true);
+        s.presets.load (findPreset (s.presets, "Monolith"));
+        auto setP = [&] (const char* id, float v) { auto* p = s.apvts.getParameter (id); p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setP ("out", s.apvts.getParameterRange ("out").end);
+        s.setRateAndBufferSizeDetails (48000.0, 512); s.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+        for (int n : { 36, 43, 48, 55, 60, 64, 67, 72 }) midi.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 127), 0);
+        float spk = 0;
+        for (int i = 0; i < 94 * 5; ++i) { buf.clear(); s.processBlock (buf, midi); midi.clear(); spk = std::max ({ spk, buf.getMagnitude (0, 0, 512), buf.getMagnitude (1, 0, 512) }); }
+        check (spk <= ceil + 1.0e-7f && s.takeLimiterGain() < 1.0f, "drONE at full output with 8 notes -> peak " + juce::String (juce::Decibels::gainToDecibels (spk), 2) + " dBFS");
+        s.releaseResources();
+        juce::ignoreUnused (diff);
+        check (diff < 1.0e-6f, "limiter leaves quiet audio untouched (max diff " + juce::String (diff, 8) + ")");
     }
 
     // ---- dice locks + copy / paste between two instances

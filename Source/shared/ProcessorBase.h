@@ -7,6 +7,7 @@
 #include "PresetManager.h"
 #include "LiteMorph.h"
 #include "dsp/KeyDetector.h"
+#include "dsp/Limiter.h"
 
 namespace drone
 {
@@ -118,6 +119,8 @@ public:
 
     // ---- key detector (like Auto-Key): listens to the melody, finds key, scale and A4 tuning ----
     nw::KeyDetector& keyDetector() { return keyDet; }
+    /** lowest output-limiter gain since the last call (1 = not limiting); for the LIMIT lamp */
+    float takeLimiterGain() { return limiterGain.exchange (1.0f); }
     void setKeyDetect (bool on);
     /** sends the detected key, scale and A4 reference to the Pitchmap section */
     bool sendKeyToPitchmap();
@@ -146,6 +149,8 @@ private:
     void computeModulation (int n, double ppq, double bpm, bool playing);
 
     nw::DroneEngine engine;
+    nw::Limiter limiter;   // fixed -1 dBFS ceiling, last stage of both plug-ins
+    std::atomic<float> limiterGain { 1.0f };
     nw::DroneSynth synthEngine;
     nw::DroneParams params;
     nw::SynthParams synthParams;

@@ -172,7 +172,14 @@ public:
     void setInfo (const juce::String& title, const juce::String& text) { infoTitle = title; info = text; repaint(); }
     std::function<void (int)> onSkinChosen;
 private:
-    void timerCallback() override { repaint (cpuArea); }
+    void timerCallback() override
+    {   // LIMIT lamp: on while the output limiter works (gain below -0.3 dB), held for half a second
+        if (proc.takeLimiterGain() < 0.966f) limitHold = 2; else if (limitHold > 0) --limitHold;
+        limiting = limitHold > 0;
+        repaint (cpuArea);
+    }
+    int limitHold = 0;
+    bool limiting = false;
     ProcessorBase& proc; const Palette& pal;
     juce::String infoTitle, info;
     juce::ComboBox quality;
