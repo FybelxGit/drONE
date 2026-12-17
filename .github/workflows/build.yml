@@ -132,6 +132,8 @@ jobs:
   # ---- 2. one installer per platform with all three series
   package:
     needs: build
+    # one platform's installer must not wait for another platform's runners (e.g. no macOS runner free)
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -159,6 +161,9 @@ jobs:
       - name: Unpack and documents
         shell: bash
         run: |
+          n=$(ls packs/*.tar 2>/dev/null | wc -l)
+          echo "series built for ${{ matrix.name }}: $n of 3"
+          if [ "$n" -lt 3 ]; then echo "::error::not all three series were built for ${{ matrix.name }}"; exit 1; fi
           for t in packs/*.tar; do tar -xf "$t"; done
           cp README.md dist/
           cp "docs/drONE Handbuch.pdf" dist/ || true
