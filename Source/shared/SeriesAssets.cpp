@@ -16,7 +16,9 @@ static const char* resource (const juce::String& file, int& size)
 juce::Image seriesImage (const juce::String& name)
 {
 #if DRONE_SERIES_ASSETS
-    static std::map<juce::String, juce::Image> cache;
+    // never destroyed on purpose: at unload the host may already have torn down what an image or a type face
+    // needs to release itself (macOS: "mutex lock failed" at exit)
+    static auto& cache = *new std::map<juce::String, juce::Image>();
     auto& img = cache[name];
     if (img.isNull())
     {
@@ -34,7 +36,7 @@ juce::Image seriesImage (const juce::String& name)
 juce::Typeface::Ptr seriesTypeface (bool serif, bool bold, bool italic)
 {
 #if DRONE_SERIES_ASSETS
-    static std::map<juce::String, juce::Typeface::Ptr> cache;
+    static auto& cache = *new std::map<juce::String, juce::Typeface::Ptr>();   // never destroyed, see above
     const juce::String file = serif ? (italic ? "Cardo-Italic.ttf" : (bold ? "Cardo-Bold.ttf" : "Cardo-Regular.ttf"))
                                     : (bold ? "Inter-Bold.otf" : "Inter-Medium.otf");
     auto& tf = cache[file];
