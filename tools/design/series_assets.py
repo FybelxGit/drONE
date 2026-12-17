@@ -30,23 +30,6 @@ def save_jpg(img, name, h=None, q=88):
     cv2.imwrite(os.path.join(OUT, name), img, [cv2.IMWRITE_JPEG_QUALITY, q])
     print(name, img.shape, os.path.getsize(os.path.join(OUT, name)) // 1024, "kB")
 
-def splash(cx, cy, r, seed):
-    """an ink splash (blot + drops), as mask 0..1 on the full canvas; logical coordinates"""
-    rng = np.random.default_rng(seed)
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32) / S
-    d = np.sqrt((xx - cx) ** 2 + ((yy - cy) * 1.1) ** 2) / r
-    n = noise(H, W, r * 0.9 * S, seed, 3)
-    m = np.clip((1.0 - d + (n - 0.5) * 0.9) * 8, 0, 1)
-    c = None
-    for k in range(int(14 + rng.random() * 12)):                      # drops thrown off it
-        a = rng.random() * 6.283; dist = r * (1.1 + rng.random() * 1.6); rr = r * (0.05 + rng.random() * 0.16)
-        px, py = cx + np.cos(a) * dist, cy + np.sin(a) * dist * 0.8
-        m = np.maximum(m, np.clip((rr - np.sqrt((xx - px) ** 2 + (yy - py) ** 2)) * S, 0, 1))
-    return m
-
-# out of focus stains behind the panel (Ink): they give the paper depth; the sharp drops in front are drawn by the plug-in
-INK_STAINS = [(300, 408, 34, 101), (640, 418, 28, 102), (128, 300, 26, 103), (842, 128, 24, 104), (690, 70, 24, 105), (262, 232, 16, 106), (470, 428, 18, 107), (905, 400, 14, 108)]
-
 def cols(G): return [r for r in (G["colL"], G["colR"]) if r]
 
 # ---------------------------------------------------------------- Ink (day / night)
@@ -59,10 +42,6 @@ def ink_pre_for(G, keys):
             edge = np.clip(wm - cv2.erode(wm, np.ones((int(4 * S), int(4 * S)), np.uint8)), 0, 1)
             a = (0.07 + 0.06 * noise(H, W, 30 * S, sd + 9, 3)) * wm + 0.14 * cv2.GaussianBlur(edge, (0, 0), 1.2 * S)
             base = paint(base, a * paper, np.array([60, 58, 54], np.float32))
-        st = np.zeros((H, W), np.float32)
-        for (sx, sy, sr, sd) in INK_STAINS: st = np.maximum(st, splash(sx, sy, sr, sd))
-        st = cv2.GaussianBlur(st, (0, 0), 2.4 * S)                     # out of focus
-        base = base * (1 - 0.26 * st * paper - 0.30 * st * (1 - paper))[..., None] + np.array(INK, np.float32) * (0.26 * st * paper)[..., None]
         base = paint(base, amask(lambda c: [brush_frame(c, *r, k + 1) for k, r in enumerate(cols(G))]) * paper, INK)
         mo = mossmask(base)
         for rect in beds:                                            # sunken beds in the moss, fine light rim

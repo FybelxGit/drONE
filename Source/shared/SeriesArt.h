@@ -37,9 +37,6 @@ float drawInkLogo (juce::Graphics&, juce::Point<float> topLeft, float height, ju
 /** The print with depth: a soft shadow on the paper, darker rims, a glossy wet highlight (Ink series). */
 juce::Image shadeInkPrint (const juce::Image& flat, juce::Colour ink);
 
-/** A single ink splash (blot, drops thrown off it, sometimes a run), as an ARGB image (Ink series foreground). */
-juce::Image renderInkSplash (juce::uint32 seed, int w, int h, juce::Colour ink);
-
 /** Symmetric moth / antler shaped sigil. */
 class Sigil
 {

@@ -55,34 +55,6 @@ namespace inkgeo
     inline juce::Rectangle<int> hold()   { return { 592, 380, 64, 40 }; }
 }
 
-/** Ink: a few sharp, glossy ink splashes in front of the panel (the blurred stains behind it are in the background
-    picture); they sit on frame corners, the torn edge and the ends of the paper strip, never on a control,
-    and let every click through. */
-class InkSpatter : public juce::Component
-{
-public:
-    explicit InkSpatter (const Palette& p) : pal (p) { setInterceptsMouseClicks (false, false); }
-    void paint (juce::Graphics& g) override
-    {
-        struct Spot { juce::Rectangle<int> r; juce::uint32 seed; };
-        static const Spot spots[] { { { 212, 30, 52, 44 }, 11 }, { { 0, 390, 76, 60 }, 12 }, { { 680, 394, 78, 58 }, 13 },
-                                    { { 922, 268, 36, 60 }, 14 }, { { 884, 460, 52, 40 }, 15 }, { { 22, 464, 42, 34 }, 16 } };
-        const float scale = juce::jmax (1.0f, (float) g.getInternalContext().getPhysicalPixelScaleFactor());
-        const auto ink = categoryInk ("Drone", pal.night);
-        for (auto& s : spots)
-        {
-            auto& img = cache[(int) s.seed * 10 + (pal.night ? 1 : 0)];
-            const int w = juce::roundToInt ((float) s.r.getWidth() * scale * 1.5f), h = juce::roundToInt ((float) s.r.getHeight() * scale * 1.5f);
-            if (img.getWidth() != w) img = renderInkSplash (s.seed, w, h, ink);
-            g.setOpacity (1.0f);
-            g.drawImage (img, s.r.toFloat());
-        }
-    }
-private:
-    const Palette& pal;
-    std::map<int, juce::Image> cache;
-};
-
 /** Rendered panel textures shared by all editor instances (message thread only). */
 static juce::Image& textureCache (const juce::String& key)
 {
@@ -1727,7 +1699,7 @@ void DroneEditor::build()
 {
     // tear down (skin switch rebuilds everything with the new palette)
     root.removeAllChildren();
-    inkDrop.reset(); inkLib.reset(); inkSpatter.reset();
+    inkDrop.reset(); inkLib.reset();
     browser.reset(); info.reset(); patina.reset(); cables.reset(); modWheel.reset(); pitchWheel.reset(); keys.reset();
     deck.reset(); holdBtn.reset(); freezeBtn.reset(); faceKnobs.clear(); scope.reset(); bar.reset();
     setLookAndFeel (nullptr);
@@ -1887,12 +1859,6 @@ void DroneEditor::build()
     root.addChildComponent (*browser);
     browser->setBounds (geo::cheek, geo::barH, W - 2 * geo::cheek, H - geo::barH - infoH);
     browser->onClose = [this] { browser->setVisible (false); };
-    if (pal.series == 1)
-    {
-        inkSpatter = std::make_unique<InkSpatter> (pal);
-        root.addAndMakeVisible (*inkSpatter);
-        inkSpatter->setBounds (0, 0, W, H);
-    }
     if (pal.series == 1)
     {   // Ink: the drop-down and the library of prints replace the classic library
         inkLib = std::make_unique<InkLibrary> (proc, pal);
@@ -2066,7 +2032,7 @@ void DroneEditor::buildSections()
     }
     for (auto* c : kids)
     {
-        if (c == bar.get() || c == info.get() || c == browser.get() || c == patina.get() || c == cables.get() || c == inkLib.get() || c == inkDrop.get() || c == inkSpatter.get()) continue;
+        if (c == bar.get() || c == info.get() || c == browser.get() || c == patina.get() || c == cables.get() || c == inkLib.get() || c == inkDrop.get()) continue;
         const auto centre = c->getBounds().getCentre();
         for (auto& sec : sections)
             if (sec->design.contains (centre))
@@ -2101,7 +2067,6 @@ void DroneEditor::buildSections()
     if (patina) patina->toFront (false);
     if (info) info->toFront (false);
     if (browser) browser->toFront (false);
-    if (inkSpatter) inkSpatter->toFront (false);
     if (inkLib) inkLib->toFront (false);
     if (inkDrop) inkDrop->toFront (false);
 }
@@ -2117,7 +2082,6 @@ void DroneEditor::toggleSection (int index)
 void DroneEditor::layoutSections()
 {
     const int mask = collapsedMask();
-    if (inkSpatter) inkSpatter->setVisible (mask == 0);   // Ink: the splashes belong to the full panel
     const juce::Rectangle<float> area ((float) geo::cheek, (float) geo::barH, (float) (W - 2 * geo::cheek), (float) (H - geo::barH - infoH));
     const float railV = 22.0f, railH = 20.0f, gap = 4.0f, maxScale = 2.2f;
     // rows: design size of what is still open in each row
