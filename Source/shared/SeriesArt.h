@@ -11,6 +11,13 @@
 
 namespace drone
 {
+/** The clock the moving art runs on (seconds). Real time in the plug-in; video tools set their own. */
+inline std::function<double()>& artClock()
+{
+    static std::function<double()> c = [] { return juce::Time::getMillisecondCounterHiRes() / 1000.0; };
+    return c;
+}
+
 struct PrintDNA
 {
     float bright = 0.5f, space = 0.5f, grain = 0.5f, harmony = 0.3f, release = 0.5f;

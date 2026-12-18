@@ -214,7 +214,20 @@ void Knob::paint (juce::Graphics& g)
         g.setFont (DroneLookAndFeel::font (10.0f, true));
         g.drawFittedText (learning ? juce::String ("LEARN...") : label, lr.removeFromTop (15), juce::Justification::centred, 1);
         g.setColour (ink.withAlpha (active ? 1.0f : 0.72f)); g.setFont (DroneLookAndFeel::font (9.5f, false));
-        g.drawFittedText (slider.getTextFromValue (slider.getValue()), lr, juce::Justification::centredTop, 1);
+        juce::String valueText = slider.getTextFromValue (slider.getValue());
+        if (auto* prm = proc.apvts.getParameter (paramId)) valueText = prm->getCurrentValueAsText();   // the parameter's own wording ("180 ms")
+        {   // while dragging a free parameter can read "144.086 ms": keep it to sensible digits
+            const auto num = valueText.initialSectionContainingOnly ("+-0123456789.");
+            const int dot = num.indexOfChar ('.');
+            if (dot >= 0 && num.containsAnyOf ("0123456789"))
+            {
+                const double v = num.getDoubleValue();
+                const int keep = std::abs (v) >= 100 ? 0 : std::abs (v) >= 10 ? 1 : 2;
+                if (num.length() - dot - 1 > keep)
+                    valueText = (num.startsWithChar ('+') && v >= 0 ? "+" : "") + (keep == 0 ? juce::String (juce::roundToInt (v)) : juce::String (v, keep)) + valueText.substring (num.length());
+            }
+        }
+        g.drawFittedText (valueText, lr, juce::Justification::centredTop, 1);
         if (proc.getMappedCC (paramId) >= 0)
         {
             g.setColour (ink.withAlpha (0.6f)); g.setFont (DroneLookAndFeel::font (7.5f, true));

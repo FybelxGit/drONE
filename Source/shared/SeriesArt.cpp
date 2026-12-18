@@ -395,7 +395,7 @@ juce::String CentreArt::currentCategory() const
 
 void CentreArt::tick (const std::vector<juce::Point<float>>& grains)
 {
-    const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    const double now = artClock()();
     const float dt = lastTick > 0.0 ? (float) juce::jlimit (0.0, 0.2, now - lastTick) : 0.033f;
     lastTick = now;
     t += dt;
@@ -462,7 +462,7 @@ void CentreArt::reprint (bool crisp, const Palette& pal)
     printInk = categoryInk (currentCategory(), pal.night);
     print = shadeInkPrint (renderInkPrint (dna, seed, juce::roundToInt ((float) printSize.getWidth() * k), juce::roundToInt ((float) printSize.getHeight() * k), printInk), printInk);
     printedDNA = dna; printCrisp = crisp; needPrint = false;
-    lastPrint = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    lastPrint = artClock()();
 }
 
 void CentreArt::paint (juce::Graphics& g, juce::Rectangle<float> area, const Palette& pal)

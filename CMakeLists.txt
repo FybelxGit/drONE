@@ -198,6 +198,12 @@ if(DRONE_BUILD_HOST_TEST)
     target_compile_definitions(drone_trailer PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JucePlugin_Name="drONE" JucePlugin_Build_Standalone=0)
     target_link_libraries(drone_trailer PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+    juce_add_console_app(drone_ink_demo PRODUCT_NAME "drone_ink_demo")
+    target_sources(drone_ink_demo PRIVATE tools/ink_demo.cpp ${DRONE_SHARED_SOURCES})
+    target_include_directories(drone_ink_demo PRIVATE Source)
+    target_compile_definitions(drone_ink_demo PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JucePlugin_Name="drONE" JucePlugin_Build_Standalone=0 DRONE_SERIES_ASSETS=1)
+    target_link_libraries(drone_ink_demo PRIVATE juce::juce_audio_utils juce::juce_dsp drone_series_data PUBLIC juce::juce_recommended_config_flags)
     juce_add_console_app(drone_render PRODUCT_NAME "drone_render")
     target_sources(drone_render PRIVATE tools/render_wav.cpp ${DRONE_SHARED_SOURCES})
     target_include_directories(drone_render PRIVATE Source)
