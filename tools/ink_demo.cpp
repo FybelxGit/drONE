@@ -9,7 +9,10 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
-static constexpr double SR = 48000.0, FPS = 30.0, TOTAL = 48.0;
+static constexpr double SR = 48000.0, FPS = 30.0;
+// SCORE=live: the short film of the living ink (rest, sound, notes, a knob, new presets, night)
+static const bool kLive = std::getenv ("SCORE") != nullptr && juce::String (std::getenv ("SCORE")) == "live";
+static const double TOTAL = kLive ? 40.0 : 48.0;
 static constexpr int SPF = 1600;
 static constexpr float SCALE = 1.3f;
 static double gT = 0.0;
@@ -128,63 +131,101 @@ int main (int argc, char** argv)
         auto& de = *dynamic_cast<drone::DroneEditor*> (cur);
 
         // ---------------------------------------------------------------- score
-        if (at (0.0))
+        if (kLive)
         {
-            A.p->presets.load (p1);
-            A.on ({ 48, 55, 62, 63, 70 }, 80);
-            caption = "Every preset prints its own sound"; sub = "the print breathes with the level";
-            moveTo ({ 560, 640 }, 0.0, 0.1);
+            if (at (0.0))
+            {
+                A.p->presets.load (p1);
+                caption = "Even at rest the ink lives"; sub = "nothing is played: the ink flows, the grass below glitches, the numbers keep counting";
+                moveTo ({ 900, 700 }, 0.0, 0.1);
+            }
+            if (at (4.5)) { caption = "Sketched frames"; sub = "four sketches in the same style take turns at a steady tempo, never touching a control"; moveTo ({ 245, 250 }, 4.5, 0.9); }
+            if (at (9.0)) { A.on ({ 48, 55, 62, 63, 70 }, 80); caption = "It breathes with the sound"; sub = "swells and darkens with the level"; }
+            if (at (14.0)) { A.allOff(); caption = "Notes land as drops"; sub = "a quick splash, then they soak into the paper"; }
+            {
+                static const int mel[] { 67, 70, 74, 72, 75, 79 };
+                for (int i = 0; i < 6; ++i)
+                    if (at (14.2 + i * 0.8)) { A.allOff(); A.on ({ mel[i], mel[i] - 12 }, 96); }
+                if (at (19.0)) { A.allOff(); A.on ({ 48, 55, 60, 62, 67 }, 80); }
+            }
+            if (at (19.2)) { caption = "Turn a knob: the ink flows"; sub = "into its new shape, no steps, no jumps"; moveTo (knobCentre (de, "cutoff"), 19.2, 0.7); }
+            if (at (20.0)) { pressed = true; tweak ("cutoff", 20.0, 2.6, 0.95f); }
+            if (at (22.8)) { pressed = false; moveTo (knobCentre (de, "mix"), 22.8, 0.6); }
+            if (at (23.5)) { pressed = true; tweak ("mix", 23.5, 2.6, 0.95f); }
+            if (at (26.3)) { pressed = false; sub = "while it is wet it moves more"; moveTo ({ 600, 330 }, 26.3, 0.8); }
+            if (at (28.0)) { caption = "A new preset soaks in"; sub = "from the middle outwards"; moveTo ({ 680, 27 }, 28.0, 0.6); }
+            {
+                const int seq[] { p2, p3 };
+                for (int i = 0; i < 2; ++i)
+                    if (at (29.0 + i * 3.0)) { pressed = true; A.allOff(); A.p->presets.load (seq[i]); A.on ({ 50 + i * 2, 57 + i * 2, 64 + i * 2, 69 + i * 2 }, 84); }
+                for (int i = 0; i < 2; ++i) if (at (29.2 + i * 3.0)) pressed = false;
+            }
+            if (at (34.6)) { caption = "Day and night"; sub = "the ink keeps moving on black paper"; moveTo ({ 890, 787 }, 34.6, 0.7); }
+            if (at (35.4)) { pressed = true; clickButton (*cur, "NIGHT"); }
+            if (at (35.6)) pressed = false;
+            if (at (38.5)) A.allOff();
         }
-        if (at (6.0))
-        {   // single notes: each leaves a drop (the last three stay)
-            A.allOff();
-            caption = "Notes leave drops"; sub = "the last three, mirrored, fading";
-        }
+        else
         {
-            static const int mel[] { 67, 70, 74, 72, 75, 79, 77, 74 };
-            for (int i = 0; i < 8; ++i)
-                if (at (6.0 + i * 0.75)) { A.allOff(); A.on ({ mel[i], mel[i] - 12 }, 96); }
-            if (at (12.0)) { A.allOff(); A.on ({ 48, 55, 60, 62, 67 }, 80); }
-        }
-        // live changes: the print is wet while the sound changes
-        if (at (12.5)) { caption = "Turn a knob: the print changes"; sub = "TONE: brighter = more ragged edges"; moveTo (knobCentre (de, "cutoff"), 12.5, 0.8); }
-        if (at (13.4)) { pressed = true; tweak ("cutoff", 13.4, 2.2, 0.92f); }
-        if (at (15.8)) { pressed = false; sub = "SPACE: spatter and bleeding ink"; moveTo (knobCentre (de, "mix"), 15.8, 0.8); }
-        if (at (16.7)) { pressed = true; tweak ("mix", 16.7, 2.2, 0.95f); }
-        if (at (19.1)) { pressed = false; sub = "GRAIN: the size of the blots"; moveTo (knobCentre (de, "gSize"), 19.1, 0.7); }
-        if (at (19.9)) { pressed = true; tweak ("gSize", 19.9, 2.0, 0.15f); }
-        if (at (22.1)) { pressed = false; sub = "HARMONY: echoed contours"; moveTo (knobCentre (de, "harmony"), 22.1, 0.6); }
-        if (at (22.8)) { pressed = true; tweak ("harmony", 22.8, 1.8, 0.9f); }
-        if (at (24.8)) { pressed = false; sub = "RELEASE: drips run down"; moveTo (knobCentre (de, "releaseEnv"), 24.8, 0.7); }
-        if (at (25.6)) { pressed = true; tweak ("releaseEnv", 25.6, 1.8, 0.95f); }
-        if (at (27.6)) { pressed = false; caption = "Still wet until it is saved"; sub = "the print is soft while the sound changes"; moveTo ({ 600, 330 }, 27.6, 0.8); }
-        // next presets: each one its own print
-        if (at (30.0)) { caption = "Next preset, new print"; sub = ""; moveTo ({ 650, 27 }, 30.0, 0.7); }
-        {
-            const int seq[] { p2, p3, p4 };
-            for (int i = 0; i < 3; ++i)
-                if (at (31.0 + i * 1.8)) { pressed = true; A.allOff(); A.p->presets.load (seq[i]); A.on ({ 50 + i * 2, 57 + i * 2, 64 + i * 2, 69 + i * 2 }, 84); }
-            for (int i = 0; i < 3; ++i) if (at (31.25 + i * 1.8)) pressed = false;
-        }
-        // night
-        if (at (36.4)) { caption = "Day and night"; sub = "one key switches the paper"; moveTo ({ 890, 787 }, 36.4, 0.8); }
-        if (at (37.3)) { pressed = true; clickButton (*cur, "NIGHT"); }
-        if (at (37.5)) pressed = false;
-        // drONE Ink FX
-        if (at (41.5))
-        {
-            caption = "drONE Ink FX"; sub = "the print listens to what comes in";
-            A.allOff(); A.p->presets.load (p1);
-            drone::DroneEditor::setSkinSetting (false, 0);
-            FX.p->setCurrentProgram (6);
-            ed.reset (FX.p->createEditor()); ed->setVisible (true); cur = ed.get(); onFx = true;
-            moveTo ({ 700, 600 }, 41.5, 0.1);
-        }
-        {
-            static const int mel[] { 72, 75, 79, 82, 79, 77, 75, 74, 72 };
-            for (int i = 0; i < 9; ++i)
-                if (at (41.6 + i * 0.6)) { A.allOff(); A.on ({ mel[i] }, 104); }
-            if (at (47.0)) A.allOff();
+            if (at (0.0))
+            {
+                A.p->presets.load (p1);
+                A.on ({ 48, 55, 62, 63, 70 }, 80);
+                caption = "Every preset prints its own sound"; sub = "the print breathes with the level";
+                moveTo ({ 560, 640 }, 0.0, 0.1);
+            }
+            if (at (6.0))
+            {   // single notes: each leaves a drop (the last three stay)
+                A.allOff();
+                caption = "Notes leave drops"; sub = "the last three, mirrored, fading";
+            }
+            {
+                static const int mel[] { 67, 70, 74, 72, 75, 79, 77, 74 };
+                for (int i = 0; i < 8; ++i)
+                    if (at (6.0 + i * 0.75)) { A.allOff(); A.on ({ mel[i], mel[i] - 12 }, 96); }
+                if (at (12.0)) { A.allOff(); A.on ({ 48, 55, 60, 62, 67 }, 80); }
+            }
+            // live changes: the print is wet while the sound changes
+            if (at (12.5)) { caption = "Turn a knob: the print changes"; sub = "TONE: brighter = more ragged edges"; moveTo (knobCentre (de, "cutoff"), 12.5, 0.8); }
+            if (at (13.4)) { pressed = true; tweak ("cutoff", 13.4, 2.2, 0.92f); }
+            if (at (15.8)) { pressed = false; sub = "SPACE: spatter and bleeding ink"; moveTo (knobCentre (de, "mix"), 15.8, 0.8); }
+            if (at (16.7)) { pressed = true; tweak ("mix", 16.7, 2.2, 0.95f); }
+            if (at (19.1)) { pressed = false; sub = "GRAIN: the size of the blots"; moveTo (knobCentre (de, "gSize"), 19.1, 0.7); }
+            if (at (19.9)) { pressed = true; tweak ("gSize", 19.9, 2.0, 0.15f); }
+            if (at (22.1)) { pressed = false; sub = "HARMONY: echoed contours"; moveTo (knobCentre (de, "harmony"), 22.1, 0.6); }
+            if (at (22.8)) { pressed = true; tweak ("harmony", 22.8, 1.8, 0.9f); }
+            if (at (24.8)) { pressed = false; sub = "RELEASE: drips run down"; moveTo (knobCentre (de, "releaseEnv"), 24.8, 0.7); }
+            if (at (25.6)) { pressed = true; tweak ("releaseEnv", 25.6, 1.8, 0.95f); }
+            if (at (27.6)) { pressed = false; caption = "Still wet until it is saved"; sub = "the print is soft while the sound changes"; moveTo ({ 600, 330 }, 27.6, 0.8); }
+            // next presets: each one its own print
+            if (at (30.0)) { caption = "Next preset, new print"; sub = ""; moveTo ({ 650, 27 }, 30.0, 0.7); }
+            {
+                const int seq[] { p2, p3, p4 };
+                for (int i = 0; i < 3; ++i)
+                    if (at (31.0 + i * 1.8)) { pressed = true; A.allOff(); A.p->presets.load (seq[i]); A.on ({ 50 + i * 2, 57 + i * 2, 64 + i * 2, 69 + i * 2 }, 84); }
+                for (int i = 0; i < 3; ++i) if (at (31.25 + i * 1.8)) pressed = false;
+            }
+            // night
+            if (at (36.4)) { caption = "Day and night"; sub = "one key switches the paper"; moveTo ({ 890, 787 }, 36.4, 0.8); }
+            if (at (37.3)) { pressed = true; clickButton (*cur, "NIGHT"); }
+            if (at (37.5)) pressed = false;
+            // drONE Ink FX
+            if (at (41.5))
+            {
+                caption = "drONE Ink FX"; sub = "the print listens to what comes in";
+                A.allOff(); A.p->presets.load (p1);
+                drone::DroneEditor::setSkinSetting (false, 0);
+                FX.p->setCurrentProgram (6);
+                ed.reset (FX.p->createEditor()); ed->setVisible (true); cur = ed.get(); onFx = true;
+                moveTo ({ 700, 600 }, 41.5, 0.1);
+            }
+            {
+                static const int mel[] { 72, 75, 79, 82, 79, 77, 75, 74, 72 };
+                for (int i = 0; i < 9; ++i)
+                    if (at (41.6 + i * 0.6)) { A.allOff(); A.on ({ mel[i] }, 104); }
+                if (at (47.0)) A.allOff();
+            }
+
         }
 
         // ---------------------------------------------------------------- knob moves and mouse

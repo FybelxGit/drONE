@@ -33,7 +33,7 @@ def save_jpg(img, name, h=None, q=88):
 def cols(G): return [r for r in (G["colL"], G["colR"]) if r]
 
 # ---------------------------------------------------------------- Ink (day / night)
-def ink_pre_for(G, keys, with_beds=True):
+def ink_pre_for(G, keys, with_beds=True, frames=True):
     beds = ([G.get("deck", DECK)] + ([G.get("keybed") or KEYBED] if keys else [])) if with_beds else []
     def pre(base):
         paper = 1 - mossmask(base)
@@ -42,7 +42,8 @@ def ink_pre_for(G, keys, with_beds=True):
             edge = np.clip(wm - cv2.erode(wm, np.ones((int(4 * S), int(4 * S)), np.uint8)), 0, 1)
             a = (0.07 + 0.06 * noise(H, W, 30 * S, sd + 9, 3)) * wm + 0.14 * cv2.GaussianBlur(edge, (0, 0), 1.2 * S)
             base = paint(base, a * paper, np.array([60, 58, 54], np.float32))
-        base = paint(base, amask(lambda c: [brush_frame(c, *r, k + 1) for k, r in enumerate(cols(G))]) * paper, INK)
+        if frames:                                                    # since 1.2 the plug-ins draw the frames themselves (they move)
+            base = paint(base, amask(lambda c: [brush_frame(c, *r, k + 1) for k, r in enumerate(cols(G))]) * paper, INK)
         mo = mossmask(base)
         for rect in beds:                                            # sunken beds in the moss, fine light rim
             md = amask(lambda c: (rr(c, *rect, 12), c.fill()))
@@ -109,7 +110,7 @@ def glitch_lower(img, night, keep_clear, panels, shadows=()):
 def ink_glitch_bg(G, night, keys):
     d_ink.PAPER_SET[:] = [(0.92, 0.92, 0.90, 1), (0.92, 0.92, 0.90, 0.62), (0.10, 0.10, 0.10, 1)] if night else [d_ink.K, d_ink.KD, d_ink.P]
     dk = (INK_DARK, INK_LIGHT) if night else None
-    img = d3_deep.render(dark=dk, seed=12, level=-20, bottom=False, moss_up=(468 - G.get("tear", TEAR)) / 40.0, pre=ink_pre_for(G, keys, False), ferns=False,
+    img = d3_deep.render(dark=dk, seed=12, level=-20, bottom=False, moss_up=(468 - G.get("tear", TEAR)) / 40.0, pre=ink_pre_for(G, keys, False, frames=False), ferns=False,
                          ghost=False, fluff=False, edge_line=False, ui=ink_ui_for(G, night), shapes=[])
     deck = G.get("deck", DECK)
     kb = G.get("keybed") or KEYBED

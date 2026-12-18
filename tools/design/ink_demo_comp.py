@@ -25,8 +25,9 @@ def logo(c, x, y, h, ink, paper):
         r = h / 2 * (1 + 0.045 * math.sin(a * 3 + 1.3) + 0.025 * math.sin(a * 7 + 0.4))
         p = (cx + math.sin(a) * r, cy - math.cos(a) * r)
         c.move_to(*p) if i == 0 else c.line_to(*p)
-    c.close_path(); c.set_source_rgb(*ink); c.fill()
-    c.arc(cx - h * 0.06, cy - h * 0.07, h * 0.15, 0, 2 * math.pi); c.set_source_rgb(*paper); c.fill()
+    c.close_path()
+    c.new_sub_path(); c.arc(cx - h * 0.06, cy - h * 0.07, h * 0.15, 0, 2 * math.pi)   # the eye: a hole
+    c.set_fill_rule(cairo.FILL_RULE_EVEN_ODD); c.set_source_rgb(*ink); c.fill(); c.set_fill_rule(cairo.FILL_RULE_WINDING)
     c.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); c.set_font_size(h * 0.95)
     c.move_to(x + h * 1.28, y + h * 0.86); c.set_source_rgb(*ink); c.show_text("drONE")
     c.restore()

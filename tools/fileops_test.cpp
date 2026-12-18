@@ -422,6 +422,12 @@ int main (int argc, char** argv)
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
                 auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
                 check (img.isValid() && pr.getName() == productName (look, pr.synth, pr.lite), "editor of " + pr.getName());
+                if (look == Series::Ink && ! pr.lite)
+                    if (auto* de = dynamic_cast<DroneEditor*> (ed.get()); de != nullptr && de->life() != nullptr)
+                    {   // the sketched frames move, but never into a knob, label, key or title
+                        const auto clash = de->life()->frameClash();
+                        check (de->life()->numFrameSides() == 8 && clash.isEmpty(), pr.getName() + ": sketched frames keep clear " + clash);
+                    }
             }
         currentSeries() = Series::Analog;
     }

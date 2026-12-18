@@ -39,7 +39,7 @@ def lines_overlay(c_fn):
     c_fn(c); surf.flush()
     return np.ndarray((H, surf.get_stride()), np.uint8, buffer=surf.get_data())[:, :W].astype(np.float32) / 255
 
-def field(top, night, seed=3, keep_clear=()):
+def field(top, night, seed=3, keep_clear=(), numbers=False):
     """the whole canvas filled with the glitch field; use it below `top` (logical px).
     keep_clear: logical rects where only faint pieces go (controls lie there)"""
     rng = np.random.default_rng(seed)
@@ -119,7 +119,9 @@ def field(top, night, seed=3, keep_clear=()):
     green = np.array([40, 190, 110], np.float32)                       # BGR lime
     img += (green - img) * (0.8 * st * calm)[..., None]
 
-    # 6 a column of numbers (as in a hex dump)
+    # 6 a column of numbers (as in a hex dump). The plug-ins draw these themselves since they change (InkLife).
+    print("glitch field: numbers start at y = %.1f" % (top + 14))
+    if not numbers: return np.clip(img, 0, 255)
     def nums(c):
         c.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); c.set_font_size(6.5)
         c.set_source_rgba(1, 1, 1, 1)

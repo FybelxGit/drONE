@@ -273,7 +273,7 @@ Scope::Scope (ProcessorBase& p, const Palette& pl) : proc (p), pal (pl)
     dots.reserve (400);
     scope.resize (480);
     if (pal.series != 0) art = std::make_unique<CentreArt> (p, false);
-    startTimerHz (30);
+    startTimerHz (pal.series == 1 ? 60 : 30);   // Ink: the living print runs at 60 fps
 }
 
 juce::Rectangle<float> Scope::grid() const
@@ -1716,7 +1716,7 @@ void DroneEditor::build()
 {
     // tear down (skin switch rebuilds everything with the new palette)
     root.removeAllChildren();
-    inkDrop.reset(); inkLib.reset();
+    inkDrop.reset(); inkLib.reset(); inkLife.reset();
     browser.reset(); info.reset(); patina.reset(); cables.reset(); modWheel.reset(); pitchWheel.reset(); keys.reset();
     deck.reset(); holdBtn.reset(); freezeBtn.reset(); faceKnobs.clear(); scope.reset(); bar.reset();
     setLookAndFeel (nullptr);
@@ -1737,6 +1737,8 @@ void DroneEditor::build()
         setInfo ("drONE", "Start page");
     };
 
+    if (pal.series == 1)
+        inkLife = std::make_unique<InkLife> (root, proc.synth, [this] { return proc.getOutputLevel(); }, [this] { return (curH > 0 ? curH : H) - infoH; });
     scope = std::make_unique<Scope> (proc, pal);
     root.addAndMakeVisible (*scope);
     scope->setBounds (pal.series == 1 ? inkgeo::print() : (pal.series != 0 ? seriesCentreRect (proc.synth) : geo::get (proc.synth).screen));
@@ -1896,6 +1898,30 @@ void DroneEditor::build()
     }
     buildSections();
     layoutSections();
+    if (inkLife)
+    {   // the sketched frames around SOURCE / PROCESSOR and TEXTURE; the strokes keep clear of everything on the panel
+        const std::vector<juce::Rectangle<float>> frames { { 26.0f, 52.0f, 200.0f, 372.0f }, { 734.0f, 52.0f, 200.0f, 372.0f } };
+        inkLife->setFrames (frames, [this, frames]
+        {
+            std::vector<juce::Rectangle<float>> obs;
+            std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
+            {
+                for (auto* k : c.getChildren())
+                {
+                    if (! k->isVisible()) continue;
+                    const auto b = root.getLocalArea (k, k->getLocalBounds()).toFloat();
+                    bool container = b.getWidth() > 600.0f;
+                    for (auto& f : frames) container = container || b.contains (f);
+                    if (! container) obs.push_back (b);
+                    walk (*k);
+                }
+            };
+            walk (root);
+            // the titles are printed on the paper (background), not components
+            for (auto& f : frames) obs.push_back ({ f.getCentreX() - 42.0f, f.getY() + 13.0f, 84.0f, 13.0f });
+            return obs;
+        });
+    }
 }
 
 void DroneEditor::filesDropped (const juce::StringArray& files, int, int)
@@ -1954,6 +1980,7 @@ void DroneEditor::Root::paint (juce::Graphics& g)
     const float scale = juce::jmax (1.0f, (float) g.getInternalContext().getPhysicalPixelScaleFactor());
     cache = ed.backgroundFor (scale);
     g.drawImage (cache, juce::Rectangle<float> (0.0f, 0.0f, (float) W, (float) ed.H));
+    if (ed.inkLife) ed.inkLife->paint (g, cache, ed.lnf->pal.night);
     if (ed.collapsedMask() != 0)
     {   // modules are rearranged: the bare steel chassis shows between them
         const juce::Rectangle<float> area ((float) geo::cheek, (float) geo::barH, (float) (W - 2 * geo::cheek), (float) (ed.curH - geo::barH - infoH));
@@ -1974,6 +2001,12 @@ void DroneEditor::Section::paint (juce::Graphics& g)
     g.drawImage (img, 0, 0, getWidth(), getHeight(),
                  juce::roundToInt ((float) design.getX() * k), juce::roundToInt ((float) design.getY() * k),
                  juce::roundToInt ((float) design.getWidth() * k), juce::roundToInt ((float) design.getHeight() * k));
+    if (ed.inkLife && getLocalBounds() == design.withZeroOrigin())
+    {   // Ink: the living grass and numbers, in the design coordinates of the whole panel
+        juce::Graphics::ScopedSaveState ss (g);
+        g.addTransform (juce::AffineTransform::translation ((float) -design.getX(), (float) -design.getY()));
+        ed.inkLife->paint (g, img, ed.lnf->pal.night);
+    }
     if (ed.collapsedMask() != 0)
     {   // a module standing on its own gets a thin shadow line around it
         g.setColour (juce::Colours::black.withAlpha (0.8f)); g.drawRect (getLocalBounds(), 1);

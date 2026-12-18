@@ -105,7 +105,7 @@ def text(surf_img, s, x, y, size, col, weight="bold", anchor="left", track=0.0, 
     return total
 
 def logo(canvas, x, y, h, ink, paper_col):
-    """the Ink logo: a round blot with a light eye, then drONE"""
+    """the Ink logo: a round blot with a hole for an eye (the paper shows through), then drONE"""
     cx, cy = x + h / 2, y + h / 2
     yy, xx = np.mgrid[0:CH, 0:CW].astype(np.float32)
     a = np.arctan2(xx - cx, -(yy - cy))
@@ -113,8 +113,8 @@ def logo(canvas, x, y, h, ink, paper_col):
     d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
     m = np.clip(r - d + 0.5, 0, 1)
     eye = np.clip(h * 0.15 - np.sqrt((xx - cx + h * 0.06) ** 2 + (yy - cy + h * 0.07) ** 2) + 0.5, 0, 1)
+    m = m * (1 - eye)                                               # the eye is a hole, not a painted dot
     canvas[:] = canvas * (1 - m[..., None]) + np.array(ink, np.float32) * m[..., None]
-    canvas[:] = canvas * (1 - eye[..., None]) + np.array(paper_col, np.float32) * eye[..., None]
     return text(canvas, "drONE", x + h * 1.28, y + h * 0.86, h * 0.95, ink)
 
 def splash(cx, cy, r, seed, shape):

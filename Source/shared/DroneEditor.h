@@ -278,6 +278,7 @@ public:
 
     void setInfo (const juce::String& title, const juce::String& text) { if (info) info->setInfo (title, text); }
     void showPage (const juce::String& title) { if (deck) deck->show (deck->pageIndex (title)); }
+    InkLife* life() const noexcept { return inkLife.get(); }   // Ink: the living panel (tests)
     /** every window with settings (modules on the panel and deck pages): name + parameter ids */
     std::vector<std::pair<juce::String, juce::StringArray>> windowList() const;
     void openBrowser() { if (bar && bar->onOpenBrowser) bar->onOpenBrowser(); }
@@ -344,6 +345,7 @@ private:
     std::unique_ptr<Scope> scope;
     std::unique_ptr<Cables> cables;
     std::unique_ptr<Deck> deck;
+    std::unique_ptr<InkLife> inkLife;   // Ink: the lower half glitches, the numbers at the edges change
     std::vector<std::unique_ptr<Knob>> faceKnobs;
     std::unique_ptr<LedButton> freezeBtn, holdBtn;
     std::unique_ptr<Keys> keys;

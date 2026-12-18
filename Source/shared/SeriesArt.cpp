@@ -251,8 +251,12 @@ float drawInkLogo (juce::Graphics& g, juce::Point<float> tl, float h, juce::Colo
         i == 0 ? blot.startNewSubPath (p) : blot.lineTo (p);
     }
     blot.closeSubPath();
-    g.setColour (ink); g.fillPath (blot.createPathWithRoundedCorners (h * 0.06f));
-    g.setColour (paper); g.fillEllipse (juce::Rectangle<float> (h * 0.30f, h * 0.30f).withCentre (c.translated (-h * 0.06f, -h * 0.07f)));
+    // the eye is a real hole: whatever lies behind the logo shows through it
+    auto mark = blot.createPathWithRoundedCorners (h * 0.06f);
+    mark.addEllipse (juce::Rectangle<float> (h * 0.30f, h * 0.30f).withCentre (c.translated (-h * 0.06f, -h * 0.07f)));
+    mark.setUsingNonZeroWinding (false);
+    g.setColour (ink); g.fillPath (mark);
+    juce::ignoreUnused (paper);
     // the word
     g.setColour (ink);
     const auto f = DroneLookAndFeel::font (h * 0.78f, true);
@@ -399,9 +403,11 @@ void CentreArt::tick (const std::vector<juce::Point<float>>& grains)
     const float dt = lastTick > 0.0 ? (float) juce::jlimit (0.0, 0.2, now - lastTick) : 0.033f;
     lastTick = now;
     t += dt;
+    // time based easing (the same feel at any timer rate)
+    auto follow = [dt] (float& v, float target2, float rate) { v += (target2 - v) * (1.0f - std::exp (-rate * dt)); };
     const float target = proc.getOutputLevel();
     prevLevel = level;
-    level += (target - level) * (target > level ? 0.45f : 0.08f);
+    follow (level, target, target > level ? 17.9f : 2.5f);
 
     // preset changed (loaded or saved): the print is printed (sharp) and becomes the new reference
     const auto nm = currentName();
@@ -409,13 +415,22 @@ void CentreArt::tick (const std::vector<juce::Point<float>>& grains)
     if (nm != name)
     {
         name = nm; seed = printSeed (nm);
-        savedDNA = dna; wet = false; needPrint = true;
+        savedDNA = dna; wet = false; needPrint = true; nameChanged = true;
         sigil = std::make_unique<Sigil> (seed);
     }
     else if (dna.distance (savedDNA) > 0.004f) wet = true;
     if (dna.distance (printedDNA) > 0.002f && now - lastPrint > 0.12) needPrint = true;
+    follow (wetness, wet ? 1.0f : 0.0f, wet ? 4.0f : 1.2f);       // wet ink flows more, and settles slowly once printed
 
     // Ink: the last three notes leave small mirrored drops (or loud hits in drONE FX)
+    auto addDrop = [this] (Drop d)
+    {
+        int notes = 0;
+        for (auto& o : drops) notes += o.vy < 0.01f ? 1 : 0;
+        if (notes >= 3)
+            for (auto it = drops.begin(); it != drops.end(); ++it) if (it->vy < 0.01f) { drops.erase (it); break; }
+        drops.push_back (d);
+    };
     if (proc.synth)
     {
         for (int n = 24; n < 108; ++n)
@@ -424,20 +439,43 @@ void CentreArt::tick (const std::vector<juce::Point<float>>& grains)
             if (on && ! held[(size_t) n])
             {
                 juce::Random r ((juce::int64) n * 31 + (juce::int64) drops.size());
-                drops.push_back ({ 0.06f + 0.34f * (float) (n % 12) / 11.0f, 0.18f + 0.55f * (1.0f - (float) (n - 24) / 84.0f),
-                                   0.010f + 0.012f * r.nextFloat(), 1.0f, (juce::uint32) n });
-                if (drops.size() > 3) drops.erase (drops.begin());
+                const float y = 0.18f + 0.55f * (1.0f - (float) (n - 24) / 84.0f);
+                addDrop ({ 0.06f + 0.34f * (float) (n % 12) / 11.0f, y, 0.010f + 0.012f * r.nextFloat(), 1.0f, (juce::uint32) n, 0.0f, 0.004f, y, 5.0f });
             }
             held[(size_t) n] = on;
         }
     }
-    else if (level - prevLevel > 0.12f)
+    else if (level - prevLevel > 0.12f * dt / 0.033f)
     {
         juce::Random r ((juce::int64) (t * 1000.0));
-        drops.push_back ({ 0.08f + 0.3f * r.nextFloat(), 0.2f + 0.5f * r.nextFloat(), 0.010f + 0.012f * r.nextFloat(), 1.0f, (juce::uint32) r.nextInt() });
-        if (drops.size() > 3) drops.erase (drops.begin());
+        const float y = 0.2f + 0.5f * r.nextFloat();
+        addDrop ({ 0.08f + 0.3f * r.nextFloat(), y, 0.010f + 0.012f * r.nextFloat(), 1.0f, (juce::uint32) r.nextInt(), 0.0f, 0.004f, y, 5.0f });
     }
-    for (auto& d : drops) d.life -= dt / 5.0f;
+    // Ink at rest: now and then a bead of ink runs slowly down the print
+    if (t >= nextBead)
+    {   // it leaves the lower edge of the ink and runs out onto the paper
+        juce::Random r ((juce::int64) seed * 977 + (juce::int64) (t * 10.0));
+        nextBead = t + 2.5 + 3.0 * r.nextFloat();
+        if (! base.isNull())
+        {
+            const int bw = base.getWidth(), bh = base.getHeight();
+            juce::Image::BitmapData bd (base, juce::Image::BitmapData::readOnly);
+            for (int attempt = 0; attempt < 6; ++attempt)
+            {
+                const float u = 0.03f + 0.36f * r.nextFloat();
+                const int px = juce::jlimit (0, bw - 1, juce::roundToInt ((0.5f + u) * (float) bw));
+                int edge = -1;
+                for (int y = (int) (0.9f * (float) bh); y > (int) (0.35f * (float) bh); --y)
+                    if (bd.getPixelColour (px, y).getAlpha() > 150) { edge = y; break; }
+                if (edge < 0) continue;
+                const float y = (float) edge / (float) bh;
+                drops.push_back ({ u, y, 0.007f + 0.004f * r.nextFloat(), 1.0f, (juce::uint32) r.nextInt(), 0.0f,
+                                   0.016f + 0.018f * r.nextFloat(), y, 6.5f });
+                break;
+            }
+        }
+    }
+    for (auto& d : drops) { d.age += dt; d.life -= dt / d.fade; d.y += d.vy * dt * (0.4f + 0.6f * d.life); }
     drops.erase (std::remove_if (drops.begin(), drops.end(), [] (const Drop& d) { return d.life <= 0.0f; }), drops.end());
 
     // Mythic: every grain is a firefly that drifts off and fades
@@ -450,34 +488,151 @@ void CentreArt::tick (const std::vector<juce::Point<float>>& grains)
     for (auto& f : flies) { f.x += f.vx * dt; f.y += f.vy * dt; f.life -= dt / 2.5f; }
     flies.erase (std::remove_if (flies.begin(), flies.end(), [] (const Fly& f) { return f.life <= 0.0f; }), flies.end());
 
-    auto ease = [] (float& v, float target2) { v += (target2 - v) * 0.12f; };
-    ease (open, 0.6f + 0.8f * juce::jlimit (0.0f, 1.0f, level * 1.6f));
-    ease (curl, 0.6f + 0.8f * dna.bright);
-    ease (tendril, 0.6f + 0.8f * dna.release);
+    follow (open, 0.6f + 0.8f * juce::jlimit (0.0f, 1.0f, level * 1.6f), 3.84f);
+    follow (curl, 0.6f + 0.8f * dna.bright, 3.84f);
+    follow (tendril, 0.6f + 0.8f * dna.release, 3.84f);
 }
 
-void CentreArt::reprint (bool crisp, const Palette& pal)
+void CentreArt::reprint (bool crisp, const Palette& pal, float morphSeconds)
 {
+    const int bw = juce::jmax (8, juce::roundToInt ((float) printSize.getWidth() * 1.5f)), bh = juce::jmax (8, juce::roundToInt ((float) printSize.getHeight() * 1.5f));
     const float k = crisp ? 1.5f : 0.55f;   // wet: printed at low resolution = soft, bleeding edges
     printInk = categoryInk (currentCategory(), pal.night);
-    print = shadeInkPrint (renderInkPrint (dna, seed, juce::roundToInt ((float) printSize.getWidth() * k), juce::roundToInt ((float) printSize.getHeight() * k), printInk), printInk);
+    auto img = shadeInkPrint (renderInkPrint (dna, seed, juce::roundToInt ((float) printSize.getWidth() * k), juce::roundToInt ((float) printSize.getHeight() * k), printInk), printInk);
+    if (img.getWidth() != bw || img.getHeight() != bh) img = img.rescaled (bw, bh, juce::Graphics::highResamplingQuality);
+    img = img.convertedToFormat (juce::Image::ARGB);
     printedDNA = dna; printCrisp = crisp; needPrint = false;
     lastPrint = artClock()();
+    if (base.isNull() || base.getWidth() != bw || base.getHeight() != bh || morphSeconds <= 0.0f)
+    {
+        base = img; from = {}; to = {}; morphT0 = -1.0;
+        return;
+    }
+    // a change never jumps: the new print soaks into the one on screen, starting where the last change has got to
+    if ((int) soak.size() != bw * bh)
+    {
+        soak.assign ((size_t) (bw * bh), 0.0f);
+        const Noise nz { 4711u, 0.16f * (float) bh, 3 };
+        for (int y = 0; y < bh; ++y)
+            for (int x = 0; x < bw; ++x)
+            {
+                const float ax = std::abs ((float) x - (float) (bw - 1) * 0.5f);      // mirrored, like the print
+                const float rx = ax / (0.5f * (float) bw), ry = ((float) y / (float) bh - 0.45f) / 0.5f;
+                soak[(size_t) (y * bw + x)] = juce::jlimit (0.0f, 1.0f, 0.55f * std::sqrt (rx * rx + ry * ry) + 0.75f * (nz.at (ax, (float) y) - 0.5f) + 0.2f);
+            }
+    }
+    from = base.createCopy();
+    to = img;
+    morphT0 = artClock()(); morphDur = morphSeconds;
+}
+
+void CentreArt::updateMorph (double now)
+{
+    if (morphT0 < 0.0 || from.isNull() || to.isNull()) return;
+    const float k = (float) ((now - morphT0) / juce::jmax (0.05f, morphDur));
+    if (k >= 1.0f) { base = to; from = {}; to = {}; morphT0 = -1.0; return; }
+    const int w = to.getWidth(), h = to.getHeight();
+    if (base.getWidth() != w || base.getHeight() != h || base.getReferenceCount() > 1) base = juce::Image (juce::Image::ARGB, w, h, false);
+    juce::Image::BitmapData fa (from, juce::Image::BitmapData::readOnly), ta (to, juce::Image::BitmapData::readOnly), oa (base, juce::Image::BitmapData::writeOnly);
+    const float front = k * 1.45f;                       // the wet front: what lies behind it is already the new print
+    for (int y = 0; y < h; ++y)
+    {
+        const auto* fp = fa.getLinePointer (y); const auto* tp = ta.getLinePointer (y); auto* op = oa.getLinePointer (y);
+        const float* sk = soak.data() + (size_t) (y * w);
+        for (int x = 0; x < w; ++x)
+        {
+            float m = juce::jlimit (0.0f, 1.0f, (front - sk[x]) * 4.0f);
+            m = m * m * (3.0f - 2.0f * m);
+            const int mi = (int) (m * 256.0f);
+            for (int c = 0; c < 4; ++c)
+                op[x * 4 + c] = (juce::uint8) ((fp[x * 4 + c] * (256 - mi) + tp[x * 4 + c] * mi) >> 8);
+        }
+    }
+}
+
+void CentreArt::warpInto (int w, int h, double now)
+{
+    // the ink is never quite still: a slow, mirrored flow (more with the level, more while wet) and a little sag
+    if (frame.getWidth() != w || frame.getHeight() != h) frame = juce::Image (juce::Image::ARGB, w, h, false);
+    const int bw = base.getWidth(), bh = base.getHeight();
+    constexpr int GX = 22, GY = 16;
+    float gdx[GY][GX], gdy[GY][GX];
+    const float T = (float) now;
+    const float lv = juce::jlimit (0.0f, 1.0f, level * 1.6f);
+    const float amp = (float) bh * (0.0045f + 0.0075f * lv + 0.0065f * wetness);
+    juce::Random pr ((juce::int64) seed * 131);
+    float ph[8]; for (auto& v : ph) v = pr.nextFloat() * 6.2832f;
+    const float sag = 0.5f + 0.5f * std::sin (T * 0.29f + ph[6]);
+    for (int gy = 0; gy < GY; ++gy)
+        for (int gx = 0; gx < GX; ++gx)
+        {
+            const float u = (float) gx / (float) (GX - 1) * 2.0f - 1.0f, v = (float) gy / (float) (GY - 1);
+            const float au = std::abs (u), sg = u < 0.0f ? -1.0f : 1.0f;
+            const float axis = juce::jmin (1.0f, au / 0.10f);           // the fold stays where it is
+            const float fx = std::sin (au * 5.1f + v * 3.3f + T * 0.55f + ph[0]) + 0.6f * std::sin (au * 9.7f - v * 6.1f + T * 0.93f + ph[1])
+                           + 0.3f * std::sin (au * 2.3f + v * 11.0f + T * 1.37f + ph[2]);
+            const float fy = std::sin (au * 4.3f - v * 4.7f + T * 0.47f + ph[3]) + 0.6f * std::sin (au * 8.1f + v * 7.9f - T * 0.81f + ph[4])
+                           + 0.3f * std::sin (au * 12.0f + v * 2.9f + T * 1.21f + ph[5]);
+            gdx[gy][gx] = sg * axis * amp * fx;
+            gdy[gy][gx] = amp * (0.8f * fy - 1.1f * v * v * sag);    // sampling higher up = the lower ink hangs down a little
+        }
+    const float sx = (float) bw / (float) w, sy = (float) bh / (float) h;
+    std::vector<int> cx ((size_t) w); std::vector<float> cf ((size_t) w);
+    for (int x = 0; x < w; ++x)
+    {
+        const float g = (float) x / (float) juce::jmax (1, w - 1) * (float) (GX - 1);
+        cx[(size_t) x] = juce::jmin (GX - 2, (int) g); cf[(size_t) x] = g - (float) cx[(size_t) x];
+    }
+    juce::Image::BitmapData sb (base, juce::Image::BitmapData::readOnly), ob (frame, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < h; ++y)
+    {
+        const float gyf = (float) y / (float) juce::jmax (1, h - 1) * (float) (GY - 1);
+        const int ry = juce::jmin (GY - 2, (int) gyf); const float fyy = gyf - (float) ry;
+        auto* op = ob.getLinePointer (y);
+        for (int x = 0; x < w; ++x)
+        {
+            const int c = cx[(size_t) x]; const float fxx = cf[(size_t) x];
+            const float dx = (gdx[ry][c] * (1 - fxx) + gdx[ry][c + 1] * fxx) * (1 - fyy) + (gdx[ry + 1][c] * (1 - fxx) + gdx[ry + 1][c + 1] * fxx) * fyy;
+            const float dy = (gdy[ry][c] * (1 - fxx) + gdy[ry][c + 1] * fxx) * (1 - fyy) + (gdy[ry + 1][c] * (1 - fxx) + gdy[ry + 1][c + 1] * fxx) * fyy;
+            const float px = ((float) x + 0.5f) * sx - 0.5f + dx, py = ((float) y + 0.5f) * sy - 0.5f + dy;
+            const int x0 = (int) std::floor (px), y0 = (int) std::floor (py);
+            const int wx = (int) ((px - (float) x0) * 256.0f), wy = (int) ((py - (float) y0) * 256.0f);
+            auto* o = op + x * 4;
+            if (x0 < 0 || y0 < 0 || x0 + 1 >= bw || y0 + 1 >= bh) { o[0] = o[1] = o[2] = o[3] = 0; continue; }
+            const auto* p0 = sb.getPixelPointer (x0, y0); const auto* p1 = sb.getPixelPointer (x0, y0 + 1);
+            for (int k = 0; k < 4; ++k)
+            {
+                const int top = p0[k] * (256 - wx) + p0[k + 4] * wx, bot = p1[k] * (256 - wx) + p1[k + 4] * wx;
+                o[k] = (juce::uint8) ((top * (256 - wy) + bot * wy) >> 16);
+            }
+        }
+    }
 }
 
 void CentreArt::paint (juce::Graphics& g, juce::Rectangle<float> area, const Palette& pal)
 {
     if (pal.series == 1)
     {
+        const double now = artClock()();
         const auto size = area.toNearestInt().withZeroOrigin();
-        if (size != printSize) { printSize = size; needPrint = true; }
-        if (needPrint || print.isNull() || printCrisp == wet || printInk != categoryInk (currentCategory(), pal.night))
-            reprint (! wet, pal);
-        // the print breathes with the sound: it swells a little and the ink gets denser
-        const float sw = 1.0f + 0.035f * juce::jlimit (0.0f, 1.0f, level * 1.5f);
+        const bool resized = size != printSize;
+        if (resized) { printSize = size; needPrint = true; }
+        const bool inkChanged = ! base.isNull() && printInk != categoryInk (currentCategory(), pal.night);
+        if (needPrint || base.isNull() || printCrisp == wet || inkChanged)
+        {   // a new preset soaks in slowly, the wet print follows the knob quickly, setting (saving) and day/night in between
+            const float secs = resized ? 0.0f : nameChanged ? 0.9f : inkChanged ? 0.6f : (! wet && ! printCrisp) ? 0.7f : 0.35f;
+            nameChanged = false;
+            reprint (! wet, pal, secs);
+        }
+        updateMorph (now);
+        // the frame on screen: as fine as the display, at most the stored print
+        const float ps = juce::jlimit (1.0f, 1.5f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        warpInto (juce::jmin (base.getWidth(), juce::roundToInt (area.getWidth() * ps)), juce::jmin (base.getHeight(), juce::roundToInt (area.getHeight() * ps)), now);
+        // the print breathes: slowly by itself, more with the sound
+        const float sw = 1.0f + 0.006f * std::sin ((float) now * 0.9f) + 0.035f * juce::jlimit (0.0f, 1.0f, level * 1.5f);
         const auto r = area.withSizeKeepingCentre (area.getWidth() * sw, area.getHeight() * sw);
         g.setOpacity (0.92f + 0.08f * juce::jlimit (0.0f, 1.0f, level * 2.0f));
-        g.drawImage (print, r, juce::RectanglePlacement::stretchToFit);
+        g.drawImage (frame, r, juce::RectanglePlacement::stretchToFit);
         g.setOpacity (1.0f);
         if (wet)
         {   // still wet: a faint sheen and a note in the corner
@@ -485,13 +640,35 @@ void CentreArt::paint (juce::Graphics& g, juce::Rectangle<float> area, const Pal
             g.drawText ("wet  -  save to print", area.removeFromBottom (14.0f).reduced (6.0f, 0.0f), juce::Justification::centredRight);
         }
         for (auto& d : drops)
-        {
-            const float rr = d.r * area.getHeight() * (1.0f + 0.4f * (1.0f - d.life));
-            g.setColour (printInk.withAlpha (0.85f * d.life));
+        {   // a drop lands (quick splash), then soaks into the paper: it spreads, wobbles a little and fades
+            const float land = juce::jlimit (0.0f, 1.0f, d.age / 0.22f);
+            const float grow = 1.0f - std::pow (1.0f - land, 3.0f) + 0.12f * std::sin (land * 3.1416f);
+            const float rr = d.r * area.getHeight() * grow * (1.0f + 0.45f * (1.0f - d.life));
+            const float a = 0.85f * std::pow (juce::jmax (0.0f, d.life), 0.8f);
+            if (rr < 0.3f || a <= 0.01f) continue;
             for (float sgn : { -1.0f, 1.0f })
             {
                 const juce::Point<float> c (area.getCentreX() + sgn * d.x * area.getWidth(), area.getY() + d.y * area.getHeight());
-                g.fillEllipse (juce::Rectangle<float> (rr * 2.0f, rr * 2.3f).withCentre (c));
+                if (d.vy > 0.01f)
+                {   // a running bead leaves a thin, fading trail
+                    const float top = area.getY() + d.y0 * area.getHeight();
+                    juce::Path trail;
+                    trail.startNewSubPath (c.x, top);
+                    trail.quadraticTo (c.x + sgn * rr * 0.6f, (top + c.y) * 0.5f, c.x, c.y);
+                    g.setColour (printInk.withAlpha (a * 0.45f));
+                    g.strokePath (trail, juce::PathStrokeType (juce::jmax (0.8f, rr * 0.7f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                }
+                juce::Path blob;
+                for (int i = 0; i < 20; ++i)
+                {
+                    const float ang = juce::MathConstants<float>::twoPi * (float) i / 20.0f;
+                    const float wob = 1.0f + 0.10f * std::sin (ang * 3.0f + (float) (d.s % 7) + (float) now * 1.7f) + 0.06f * std::sin (ang * 5.0f - (float) now * 1.1f);
+                    const juce::Point<float> p (c.x + sgn * std::sin (ang) * rr * wob, c.y - std::cos (ang) * rr * 1.15f * wob);
+                    i == 0 ? blob.startNewSubPath (p) : blob.lineTo (p);
+                }
+                blob.closeSubPath();
+                g.setColour (printInk.withAlpha (a));
+                g.fillPath (blob.createPathWithRoundedCorners (rr * 0.4f));
             }
         }
         return;
@@ -511,6 +688,329 @@ void CentreArt::paint (juce::Graphics& g, juce::Rectangle<float> area, const Pal
         g.setGradientFill (juce::ColourGradient (pal.modRing.withAlpha (0.5f * a), p, pal.modRing.withAlpha (0.0f), p.translated (6.0f, 0.0f), true));
         g.fillEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre (p));
         g.setColour (juce::Colours::white.withAlpha (a)); g.fillEllipse (juce::Rectangle<float> (2.2f, 2.2f).withCentre (p));
+    }
+}
+
+//==============================================================================
+// Ink: the living lower half
+InkLife::InkLife (juce::Component& h, bool syn, std::function<float()> lv, std::function<int()> bt)
+    : host (h), synth (syn), level (std::move (lv)), bottom (std::move (bt)), rng (0x1a7e)
+{
+    forbidden.push_back ({ 20.0f, 504.0f, 920.0f, 158.0f });                 // the paper panel with the page's controls
+    if (synth) forbidden.push_back ({ 18.0f, 662.0f, 924.0f, 116.0f });      // the keys and wheels
+    for (int c = 0; c < 2; ++c)
+        for (float y = numTop; y < 795.0f; y += numStep) cols[(size_t) c].push_back ({ (juce::uint16) rng.nextInt (65536), 0.0f });
+    startTimerHz (20);                                                        // glitches are steppy by nature
+}
+
+juce::Rectangle<float> InkLife::Glitch::area() const
+{
+    float m = 0.0f;
+    for (int i = 0; i < slices; ++i) m = juce::jmax (m, std::abs (dx[(size_t) i]));
+    return dst.expanded (m + 1.0f, 1.0f);
+}
+
+bool InkLife::free (juce::Rectangle<float> r) const
+{
+    if (r.getY() < 452.0f || r.getBottom() > (float) bottom() - 2.0f || r.getX() < -4.0f || r.getRight() > 964.0f) return false;
+    for (auto& f : forbidden) if (f.intersects (r)) return false;
+    return true;
+}
+
+void InkLife::analyse (const juce::Image& bg)
+{   // where the background shows fresh green grass: the glitches take their pieces from there
+    analysedFor = bg.getPixelData(); grass.clear();
+    bgScale = (float) bg.getWidth() / 960.0f;
+    for (float y = 452.0f; y < (float) bottom() - 6.0f; y += 3.0f)
+        for (float x = 0.0f; x < 960.0f; x += 3.0f)
+        {
+            const int px = juce::jlimit (0, bg.getWidth() - 1, (int) (x * bgScale)), py = juce::jlimit (0, bg.getHeight() - 1, (int) (y * bgScale));
+            const auto c = bg.getPixelAt (px, py);
+            if (c.getGreen() > c.getRed() + 28 && c.getGreen() > c.getBlue() + 18) grass.push_back ({ x, y });
+        }
+}
+
+void InkLife::spawn()
+{
+    if (glitches.size() >= 12) return;
+    Glitch g;
+    const float roll = rng.nextFloat();
+    g.kind = roll < 0.5f ? 0 : roll < 0.82f ? 1 : 2;
+    g.life = g.kind == 2 ? 0.25f + 0.9f * rng.nextFloat() : 0.07f + (rng.nextFloat() < 0.3f ? 0.8f : 0.3f) * rng.nextFloat();
+    for (int attempt = 0; attempt < 14; ++attempt)
+    {
+        float w, h;
+        if (g.kind == 0) { w = 30.0f + 190.0f * rng.nextFloat(); h = rng.nextFloat() < 0.35f ? 1.0f + 2.0f * rng.nextFloat() : 4.0f + 22.0f * rng.nextFloat(); }
+        else if (g.kind == 1) { w = 18.0f + 80.0f * rng.nextFloat(); h = 6.0f + 30.0f * rng.nextFloat(); }
+        else { w = 6.0f + 30.0f * rng.nextFloat(); h = 20.0f + 120.0f * rng.nextFloat(); }
+        // bands and pieces mostly where grass is to be seen: the band at the tear, the margins, round the keys
+        const float x = -10.0f + 980.0f * rng.nextFloat(), y = 452.0f + ((float) bottom() - 452.0f) * rng.nextFloat();
+        g.dst = { x, y, w, h };
+        g.slices = g.kind == 2 ? 1 : 1 + rng.nextInt (g.kind == 0 ? 5 : 3);
+        for (int i = 0; i < g.slices; ++i)
+        {
+            g.dx[(size_t) i] = (rng.nextBool() ? 1.0f : -1.0f) * (3.0f + 34.0f * rng.nextFloat() * rng.nextFloat());
+            g.cut[(size_t) i] = rng.nextFloat();
+        }
+        std::sort (g.cut.begin(), g.cut.begin() + g.slices);
+        g.cut[0] = 0.0f;
+        if (! free (g.area())) continue;
+        if (g.kind == 0) g.src = g.dst;
+        else
+        {
+            if (grass.empty()) return;
+            const auto p = grass[(size_t) rng.nextInt ((int) grass.size())];
+            g.src = { p.x, p.y, w, g.kind == 2 ? 1.0f : h };
+        }
+        glitches.push_back (g);
+        host.repaint (g.area().getSmallestIntegerContainer());
+        return;
+    }
+}
+
+
+//------------------------------------------------------------------------------
+// the sketched frames
+static constexpr float kFrameW = 3.4f, kHalfMax = kFrameW * 1.25f * 1.1f * 0.5f, kGap = 2.0f;
+static constexpr int kSketches = 4;          // the frames take turns between four sketches
+static constexpr double kSketchTempo = 0.25; // seconds per sketch (a steady four a second)
+
+juce::Rectangle<float> InkLife::Side::band() const
+{
+    const auto lo = juce::Point<float> (juce::jmin (a.x, b.x), juce::jmin (a.y, b.y)), hi = juce::Point<float> (juce::jmax (a.x, b.x), juce::jmax (a.y, b.y));
+    if (vertical) return { lo.x - limMinus - kHalfMax - 2.0f, lo.y - overA - kHalfMax - 2.0f, limMinus + limPlus + 2.0f * kHalfMax + 4.0f, hi.y - lo.y + overA + overB + 2.0f * kHalfMax + 4.0f };
+    return { lo.x - overA - kHalfMax - 2.0f, lo.y - limMinus - kHalfMax - 2.0f, hi.x - lo.x + overA + overB + 2.0f * kHalfMax + 4.0f, limMinus + limPlus + 2.0f * kHalfMax + 4.0f };
+}
+
+void InkLife::setFrames (std::vector<juce::Rectangle<float>> frames, std::function<std::vector<juce::Rectangle<float>>()> obstacles)
+{
+    sides.clear();
+    obstacleSource = std::move (obstacles);
+    juce::Random r (0x5ce7c4);
+    for (auto& f : frames)
+    {   // clockwise like the brush in the design scripts: top, right, bottom, left
+        const juce::Point<float> tl = f.getTopLeft(), tr = f.getTopRight(), br = f.getBottomRight(), bl = f.getBottomLeft();
+        const std::pair<juce::Point<float>, juce::Point<float>> segs[4] { { tl, tr }, { tr, br }, { br, bl }, { bl, tl } };
+        for (int k = 0; k < 4; ++k)
+        {
+            Side sd; sd.a = segs[k].first; sd.b = segs[k].second; sd.vertical = (k % 2) == 1;
+            sd.baseOverA = 2.5f + 5.0f * r.nextFloat(); sd.baseOverB = 2.5f + 5.0f * r.nextFloat();
+            sd.ph = r.nextFloat() * 6.2832f; sd.seed = (juce::uint32) r.nextInt();
+            sides.push_back (sd);
+        }
+    }
+    computeRoom();
+}
+
+void InkLife::computeRoom()
+{   // every stroke keeps a gap to everything that is drawn or operated near it
+    const auto obs = obstacleSource ? obstacleSource() : std::vector<juce::Rectangle<float>> {};
+    for (auto& sd : sides)
+    {
+        const float m = kHalfMax + kGap;
+        float plus = 4.0f, minus = 4.0f, oa = sd.baseOverA, ob = sd.baseOverB;
+        const float X = sd.vertical ? sd.a.x : sd.a.y;                         // the line's position across
+        const float s0 = sd.vertical ? juce::jmin (sd.a.y, sd.b.y) : juce::jmin (sd.a.x, sd.b.x);
+        const float s1 = sd.vertical ? juce::jmax (sd.a.y, sd.b.y) : juce::jmax (sd.a.x, sd.b.x);
+        const bool aIsLow = sd.vertical ? sd.a.y < sd.b.y : sd.a.x < sd.b.x;
+        for (auto& o : obs)
+        {
+            const float c0 = sd.vertical ? o.getX() : o.getY(), c1 = sd.vertical ? o.getRight() : o.getBottom();   // across
+            const float l0 = sd.vertical ? o.getY() : o.getX(), l1 = sd.vertical ? o.getBottom() : o.getRight();   // along
+            if (l1 > s0 - 10.0f - m && l0 < s1 + 10.0f + m)
+            {   // beside the line
+                if (c0 >= X) plus = juce::jmin (plus, c0 - X - m);
+                else if (c1 <= X) minus = juce::jmin (minus, X - c1 - m);
+            }
+            if (c1 > X - minus - m && c0 < X + plus + m)
+            {   // in line with it: the overshoot stops short
+                if (l1 <= s0) { const float room = s0 - l1 - m; (aIsLow ? oa : ob) = juce::jmin (aIsLow ? oa : ob, room); }
+                if (l0 >= s1) { const float room = l0 - s1 - m; (aIsLow ? ob : oa) = juce::jmin (aIsLow ? ob : oa, room); }
+            }
+        }
+        sd.limPlus = juce::jmax (0.0f, plus); sd.limMinus = juce::jmax (0.0f, minus);
+        sd.overA = juce::jmax (0.0f, oa); sd.overB = juce::jmax (0.0f, ob);
+    }
+}
+
+juce::String InkLife::frameClash() const
+{
+    const auto obs = obstacleSource ? obstacleSource() : std::vector<juce::Rectangle<float>> {};
+    for (size_t i = 0; i < sides.size(); ++i)
+    {
+        const auto& sd = sides[i];
+        // the farthest any sketch of this side can reach
+        const float X = sd.vertical ? sd.a.x : sd.a.y;
+        const bool aIsLow = sd.vertical ? sd.a.y < sd.b.y : sd.a.x < sd.b.x;
+        const float s0 = (sd.vertical ? juce::jmin (sd.a.y, sd.b.y) : juce::jmin (sd.a.x, sd.b.x)) - (aIsLow ? sd.overA : sd.overB) - kHalfMax;
+        const float s1 = (sd.vertical ? juce::jmax (sd.a.y, sd.b.y) : juce::jmax (sd.a.x, sd.b.x)) + (aIsLow ? sd.overB : sd.overA) + kHalfMax;
+        const float c0 = X - sd.limMinus - kHalfMax, c1 = X + sd.limPlus + kHalfMax;
+        const auto reach = sd.vertical ? juce::Rectangle<float> (c0, s0, c1 - c0, s1 - s0) : juce::Rectangle<float> (s0, c0, s1 - s0, c1 - c0);
+        for (auto& o : obs)
+            if (o.intersects (reach)) return "side " + juce::String ((int) i) + " " + reach.toString() + " touches " + o.toString();
+    }
+    return {};
+}
+
+void InkLife::drawSide (juce::Graphics& g, const Side& sd, juce::Colour ink) const
+{
+    // one of a few finished sketches of this side, all drawn with the same brush; they take turns at a steady tempo
+    const int variant = boil % kSketches;
+    juce::Random r ((juce::int64) sd.seed * 7919 + variant);
+    const auto d = sd.b - sd.a;
+    const float L = d.getDistanceFromOrigin();
+    const juce::Point<float> u (d.x / L, d.y / L);
+    auto clampAcross = [&sd] (float o) { return juce::jlimit (-sd.limMinus, sd.limPlus, o); };
+    auto across = [&sd] (float o) { return sd.vertical ? juce::Point<float> (o, 0.0f) : juce::Point<float> (0.0f, o); };
+    // the hand of this sketch: a gentle wave plus a slow sway along the line
+    float knot[6]; for (auto& k : knot) k = (r.nextFloat() - 0.5f) * 1.2f;
+    auto sway = [&knot] (float tt) { const float f = tt * 5.0f; const int i = juce::jmin (4, (int) f); const float w = f - (float) i; return knot[i] + (knot[i + 1] - knot[i]) * w * w * (3.0f - 2.0f * w); };
+    const float amp = 1.6f * (0.75f + 0.4f * r.nextFloat());
+    const float ph = r.nextFloat() * 6.2832f;
+    const float oa = juce::jlimit (0.0f, sd.overA, sd.baseOverA * (0.6f + 0.6f * r.nextFloat()));
+    const float ob = juce::jlimit (0.0f, sd.overB, sd.baseOverB * (0.6f + 0.6f * r.nextFloat()));
+    const auto start = sd.a - u * oa, end = sd.b + u * ob;
+    constexpr int n = 40;
+    std::array<juce::Point<float>, n + 1> pts;
+    for (int i = 0; i <= n; ++i)
+    {
+        const float tt = (float) i / (float) n;
+        pts[(size_t) i] = start + (end - start) * tt + across (clampAcross (amp * std::sin (ph + (float) i * 0.35f) + sway (tt)));
+    }
+    // the brush of the design: swells and tapers, one closed stroke
+    std::array<float, n> wid;
+    for (int i = 0; i < n; ++i)
+    {
+        const float tt = (float) i / (float) n;
+        wid[(size_t) i] = kFrameW * (0.35f + 0.9f * std::pow (std::sin (juce::MathConstants<float>::pi * juce::jmin (1.0f, tt * 1.05f)), 0.6f)) * (0.9f + 0.2f * r.nextFloat());
+    }
+    g.setColour (ink);
+    for (int i = 0; i < n; ++i)
+    {
+        const float w = i > 0 ? 0.5f * (wid[(size_t) i] + wid[(size_t) i - 1]) : wid[0];
+        juce::Path seg; seg.startNewSubPath (pts[(size_t) i]); seg.lineTo (pts[(size_t) i + 1]);
+        g.strokePath (seg, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+}
+
+void InkLife::timerCallback()
+{
+    const double now = artClock()();
+    const float dt = lastTick > 0.0 ? (float) juce::jlimit (0.0, 0.25, now - lastTick) : 0.05f;
+    lastTick = now; t += dt;
+    const float lv = juce::jlimit (0.0f, 1.0f, level() * 1.6f);
+    if (! sides.empty())
+    {
+        if (t >= nextRoom) { for (auto& sd : sides) host.repaint (sd.band().getSmallestIntegerContainer()); computeRoom(); nextRoom = t + 1.0; }
+        if (t >= nextBoil)
+        {   // the next sketch of the frames, always at the same tempo
+            ++boil; nextBoil += kSketchTempo; if (nextBoil < t) nextBoil = t + kSketchTempo;
+            for (auto& sd : sides) host.repaint (sd.band().getSmallestIntegerContainer());
+        }
+    }
+    // new glitches: a few per second at rest, more with the sound
+    const float rate = 3.5f + 9.0f * lv;
+    for (float k = rate * dt; k > 0.0f; k -= 1.0f) if (rng.nextFloat() < k) spawn();
+    for (auto it = glitches.begin(); it != glitches.end();)
+    {
+        auto before = it->area();
+        it->age += dt;
+        if (it->age >= it->life) { host.repaint (before.getSmallestIntegerContainer()); it = glitches.erase (it); continue; }
+        if (it->kind != 2 && rng.nextFloat() < 0.35f)
+        {   // stutter: the slices jump
+            for (int i = 0; i < it->slices; ++i) it->dx[(size_t) i] += (rng.nextFloat() - 0.5f) * 14.0f;
+            if (! free (it->area())) for (int i = 0; i < it->slices; ++i) it->dx[(size_t) i] *= 0.3f;
+            host.repaint (before.getUnion (it->area()).getSmallestIntegerContainer());
+        }
+        ++it;
+    }
+    // the numbers: single values flicker, now and then a run of lines is rewritten from top to bottom
+    const int bot = bottom();
+    auto repaintRow = [this] (int c, int r)
+    {
+        host.repaint (juce::Rectangle<float> (colX[c] - 1.0f, numTop + numStep * (float) r - 7.5f, 24.0f, 9.5f).getSmallestIntegerContainer());
+    };
+    for (int c = 0; c < 2; ++c)
+        for (int r = 0; r < (int) cols[(size_t) c].size(); ++r)
+        {
+            auto& row = cols[(size_t) c][(size_t) r];
+            if (numTop + numStep * (float) r > (float) bot - 3.0f) break;
+            const bool flashing = row.flash > 0.0f;
+            row.flash = juce::jmax (0.0f, row.flash - dt / 0.45f);
+            if (rng.nextFloat() < 0.6f * dt) { row.v = (juce::uint16) rng.nextInt (65536); row.flash = rng.nextFloat() < 0.25f ? 1.0f : 0.0f; repaintRow (c, r); }
+            else if (flashing) repaintRow (c, r);
+        }
+    if (burstLeft == 0 && t >= nextBurst)
+    {
+        burstCol = rng.nextInt (2); burstRow = rng.nextInt ((int) cols[(size_t) burstCol].size()); burstLeft = 4 + rng.nextInt (12);
+        nextBurst = t + 1.2 + 2.8 * rng.nextFloat() - 0.8 * lv;
+    }
+    if (burstLeft > 0 && t >= burstNext)
+    {
+        if (burstRow < (int) cols[(size_t) burstCol].size())
+        {
+            cols[(size_t) burstCol][(size_t) burstRow] = { (juce::uint16) rng.nextInt (65536), 1.0f };
+            repaintRow (burstCol, burstRow);
+        }
+        ++burstRow; --burstLeft; burstNext = t + 0.045;
+    }
+}
+
+void InkLife::paint (juce::Graphics& g, const juce::Image& bg, bool night)
+{
+    if (! bg.isValid()) return;
+    if (analysedFor != bg.getPixelData()) analyse (bg);
+    const auto clip = g.getClipBounds().toFloat();
+    const float k = bgScale;
+    {
+        const auto frameInk = night ? juce::Colour (0xffe2e6e8) : juce::Colour (0xff121412);
+        for (auto& sd : sides) if (sd.band().intersects (clip)) drawSide (g, sd, frameInk);
+    }
+    auto copy = [&] (juce::Rectangle<float> dst, juce::Rectangle<float> src)
+    {
+        g.drawImage (bg, dst.getX(), dst.getY(), dst.getWidth(), dst.getHeight(),
+                     juce::roundToInt (src.getX() * k), juce::roundToInt (src.getY() * k), juce::jmax (1, juce::roundToInt (src.getWidth() * k)), juce::jmax (1, juce::roundToInt (src.getHeight() * k)));
+    };
+    for (auto& gl : glitches)
+    {
+        if (! gl.area().intersects (clip)) continue;
+        if (gl.kind == 2)
+        {   // one row of grass pulled down into a streak that fades out
+            const int n = 6;
+            for (int i = 0; i < n; ++i)
+            {
+                const float y0 = gl.dst.getY() + gl.dst.getHeight() * (float) i / (float) n;
+                g.setOpacity (0.92f * (1.0f - (float) i / (float) n) * juce::jmin (1.0f, 4.0f * (1.0f - gl.age / gl.life)));
+                copy ({ gl.dst.getX(), y0, gl.dst.getWidth(), gl.dst.getHeight() / (float) n + 0.5f }, gl.src);
+            }
+            g.setOpacity (1.0f);
+            continue;
+        }
+        for (int i = 0; i < gl.slices; ++i)
+        {   // each slice: the same strip of the source, moved sideways
+            const float a = gl.cut[(size_t) i], b = i + 1 < gl.slices ? gl.cut[(size_t) i + 1] : 1.0f;
+            const float y0 = gl.dst.getY() + gl.dst.getHeight() * a, hh = juce::jmax (1.0f, gl.dst.getHeight() * (b - a));
+            const float sy = gl.src.getY() + gl.src.getHeight() * a;
+            copy ({ gl.dst.getX() + gl.dx[(size_t) i], y0, gl.dst.getWidth(), hh }, { gl.src.getX(), sy, gl.src.getWidth(), hh });
+        }
+    }
+    // the hex columns at the edges
+    const auto ink = night ? juce::Colour (0xffe8e8e4) : juce::Colour (0xff181a18);
+    const auto lime = juce::Colour (0xff6ebe28);
+    g.setFont (DroneLookAndFeel::font (7.6f, false).withExtraKerningFactor (0.0f));
+    const int bot = bottom();
+    for (int c = 0; c < 2; ++c)
+    {
+        if (colX[c] > clip.getRight() || colX[c] + 24.0f < clip.getX()) continue;
+        for (int r = 0; r < (int) cols[(size_t) c].size(); ++r)
+        {
+            const float y = numTop + numStep * (float) r;
+            if (y > (float) bot - 3.0f) break;
+            if (y + 2.0f < clip.getY() || y - 8.0f > clip.getBottom()) continue;
+            const auto& row = cols[(size_t) c][(size_t) r];
+            g.setColour (ink.withAlpha (0.55f).interpolatedWith (lime, row.flash));
+            g.drawSingleLineText (juce::String::toHexString ((int) row.v).paddedLeft ('0', 4), juce::roundToInt (colX[c]), juce::roundToInt (y));
+        }
     }
 }
 } // namespace drone
